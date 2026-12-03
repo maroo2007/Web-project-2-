@@ -39,9 +39,13 @@ export function Leaderboard({ limit = 7, museumId }) {
             </button>
           ))}
         </div>
-        <span className="live-pill" title="Updates over a live connection">
-          <span className="live-dot" aria-hidden="true" /> Live
-        </span>
+        {isError ? (
+          <span className="live-pill is-offline">Offline</span>
+        ) : (
+          <span className="live-pill" title="Updates over a live connection">
+            <span className="live-dot" aria-hidden="true" /> Live
+          </span>
+        )}
       </div>
       {isLoading && <InlineLoader label="Loading scores" />}
       {isError && (

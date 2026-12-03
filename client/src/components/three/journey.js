@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 // is the section whose top has passed the middle of the viewport, and t is how
 // far we are toward the next one. Sections stay normal, accessible HTML.
 export function useJourney(sectionIds) {
-  const journey = useRef({ index: 0, t: 0 });
+  // index/t: where the scroll is between stations; go/introAt: the opening flight.
+  const journey = useRef({ index: 0, t: 0, go: false, introAt: 0 });
   const [active, setActive] = useState(0);
 
   useEffect(() => {
@@ -20,7 +21,8 @@ export function useJourney(sectionIds) {
       while (index < tops.length - 1 && mid >= tops[index + 1]) index++;
       const span = (tops[index + 1] ?? tops[index] + 1) - tops[index];
       const t = index === tops.length - 1 ? 0 : Math.min(1, Math.max(0, (mid - tops[index]) / span));
-      journey.current = { index, t };
+      journey.current.index = index;
+      journey.current.t = t;
       setActive(t > 0.5 && index < tops.length - 1 ? index + 1 : index);
     };
     const onScroll = () => {

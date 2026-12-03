@@ -49,6 +49,8 @@ function scatter(count, spread, yRange, seed) {
   return arr;
 }
 
+const GOLD_GLOW = new THREE.Color('#e3b85c').multiplyScalar(1.6);
+
 export function Sky({ reducedMotion }) {
   const gold = useRef();
   const textures = useMemo(() => ({ star: starTexture(), dot: dotTexture() }), []);
@@ -72,7 +74,7 @@ export function Sky({ reducedMotion }) {
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[goldStars, 3]} />
         </bufferGeometry>
-        <pointsMaterial map={textures.star} size={0.55} color="#e3b85c" transparent opacity={0.85} depthWrite={false} sizeAttenuation toneMapped={false} />
+        <pointsMaterial map={textures.star} size={0.55} color={GOLD_GLOW} transparent opacity={0.85} depthWrite={false} sizeAttenuation toneMapped={false} />
       </points>
       {/* Soft faience and gold glows, the dust clouds of the night sky */}
       {Array.from({ length: glows.length / 3 }, (_, i) => (
