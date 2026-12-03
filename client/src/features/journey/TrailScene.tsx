@@ -1,20 +1,19 @@
 import { Suspense, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Sparkles } from '@react-three/drei';
+import { ContactShadows, Environment, Sparkles, useTexture } from '@react-three/drei';
+import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
-import { Model, MODELS } from './Model';
+import { Model, MODELS, preloadModels } from './Model';
+import { coursesBump, facadeMaps, obeliskShaft, sealFace } from './surfaces';
 
 /**
- * A dusk diorama of the GEM forecourt. The camera walks the same trail a visitor does:
+ * A dusk view of the GEM forecourt. The camera walks the same trail a visitor does:
  * the museum, the hanging obelisk (read the riddle), Anubis on his plinth (find the statue),
  * then up to a gold seal (the badge). Scroll drives the walk.
  */
 
-const SUN = '#EA7200';
-const STONE = '#e4cba6';
-const BASALT = '#2b2622';
-const GOLD = '#c99a3a';
+const GOLD = '#b98a3c';
 
 // camera stops and what each one looks at
 const STOPS: { pos: [number, number, number]; look: [number, number, number]; subject: [number, number, number] }[] = [
@@ -78,15 +77,15 @@ function Sky() {
         depthWrite: false,
         fog: false,
         uniforms: {
-          top: { value: new THREE.Color('#e9b98a') },
-          mid: { value: new THREE.Color('#f6dcc0') },
-          horizon: { value: new THREE.Color('#fbeee2') },
+          top: { value: new THREE.Color('#d99a62') },
+          mid: { value: new THREE.Color('#f1cfa6') },
+          horizon: { value: new THREE.Color('#fbe9d6') },
         },
         vertexShader: `varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
         fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; varying vec3 vP;
           void main(){ float h = max(vP.y, 0.0);
-            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.18, h));
-            c = mix(c, top, smoothstep(0.18, 0.75, h));
+            vec3 c = mix(horizon, mid, smoothstep(0.0, 0.16, h));
+            c = mix(c, top, smoothstep(0.16, 0.8, h));
             gl_FragColor = vec4(c, 1.0); }`,
       }),
     [],
@@ -98,167 +97,213 @@ function Sky() {
   );
 }
 
+type MapSet = { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture };
+
+/** A CC0 PBR texture set from /textures/<name>/, tiled `repeat` times. */
+function useStone(name: 'sand' | 'sandstone-blocks' | 'red-granite' | 'black-granite', repeat: [number, number]): MapSet {
+  const raw = useTexture({
+    map: `/textures/${name}/color.jpg`,
+    normalMap: `/textures/${name}/normal.jpg`,
+    roughnessMap: `/textures/${name}/roughness.jpg`,
+  });
+  return useMemo(() => {
+    const out = {} as MapSet;
+    for (const key of ['map', 'normalMap', 'roughnessMap'] as const) {
+      const t = raw[key].clone();
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(...repeat);
+      t.anisotropy = 8;
+      t.colorSpace = key === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.needsUpdate = true;
+      out[key] = t;
+    }
+    return out;
+  }, [raw, repeat[0], repeat[1]]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** A sandstone plinth, the way the museum shows its statues outdoors. */
+function Plinth({ w, h, d, position }: { w: number; h: number; d: number; position: [number, number, number] }) {
+  const stone = useStone('sandstone-blocks', [w / 3, h / 3]);
+  return (
+    <mesh position={[position[0], position[1] + h / 2, position[2]]} castShadow receiveShadow>
+      <boxGeometry args={[w, h, d]} />
+      <meshStandardMaterial {...stone} color="#f1e3d0" />
+    </mesh>
+  );
+}
+
 function Ground() {
   const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(260, 260, 90, 90);
+    const g = new THREE.PlaneGeometry(320, 320, 120, 120);
     const p = g.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i);
       const y = p.getY(i);
       const d = Math.hypot(x, y);
       // flat forecourt in the middle, dunes rising towards the edges
-      const dunes = Math.sin(x * 0.07) * Math.cos(y * 0.05) * 1.6 + Math.sin(x * 0.19 + y * 0.11) * 0.4;
-      p.setZ(i, d < 34 ? 0 : dunes * Math.min(1, (d - 34) / 30));
+      const dunes = Math.sin(x * 0.05) * Math.cos(y * 0.04) * 2.2 + Math.sin(x * 0.13 + y * 0.07) * 0.6;
+      p.setZ(i, d < 40 ? 0 : dunes * Math.min(1, (d - 40) / 40));
     }
     g.computeVertexNormals();
     return g;
   }, []);
+  const sand = useStone('sand', [90, 90]);
+  const paving = useStone('sandstone-blocks', [12, 9.3]);
   return (
     <group>
       <mesh geometry={geo} rotation-x={-Math.PI / 2} receiveShadow>
-        <meshStandardMaterial color="#e8cfae" roughness={1} flatShading />
+        <meshStandardMaterial {...sand} color="#f0d9b8" normalScale={new THREE.Vector2(1.2, 1.2)} />
       </mesh>
-      {/* the paved forecourt */}
+      {/* the paved forecourt in pale sandstone slabs */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 2]} receiveShadow>
-        <planeGeometry args={[34, 26]} />
-        <meshStandardMaterial color="#efe2d0" roughness={0.9} />
+        <planeGeometry args={[36, 28]} />
+        <meshStandardMaterial {...paving} color="#f6ece0" />
       </mesh>
     </group>
   );
 }
 
-/** The sloping facade, tiled in triangles like the real building's alabaster skin. */
+/** The sloping facade: a skin of triangular panels with carved joints, a few lit from inside. */
 function Facade() {
-  const tex = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = 1024;
-    c.height = 256;
-    const g = c.getContext('2d')!;
-    const tones = ['#efe4d6', '#e8d9c6', '#f5ede3', '#e2d1bc', '#ece0cf'];
-    const w = 64;
-    const h = 56;
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let row = 0; row < c.height / h + 1; row++) {
-      for (let col = -1; col < c.width / (w / 2) + 1; col++) {
-        const up = (row + col) % 2 === 0;
-        const x = col * (w / 2);
-        const y = row * h;
-        g.beginPath();
-        if (up) {
-          g.moveTo(x, y + h);
-          g.lineTo(x + w / 2, y);
-          g.lineTo(x + w, y + h);
-        } else {
-          g.moveTo(x, y);
-          g.lineTo(x + w, y);
-          g.lineTo(x + w / 2, y + h);
-        }
-        g.closePath();
-        const lit = rnd() < 0.07;
-        g.fillStyle = lit ? '#f2b563' : tones[Math.floor(rnd() * tones.length)];
-        g.fill();
-        g.strokeStyle = '#cdbba9';
-        g.lineWidth = 1.5;
-        g.stroke();
-      }
-    }
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = THREE.RepeatWrapping;
-    t.repeat.set(2, 1);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return t;
-  }, []);
+  const { map, bump, emissive } = useMemo(facadeMaps, []);
   return (
     <group position={[0, 0, -24]}>
       <mesh position={[0, 4.1, 0]} rotation-x={-0.22} receiveShadow castShadow>
         <boxGeometry args={[70, 8.4, 0.6]} />
-        <meshStandardMaterial map={tex} roughness={0.85} />
+        <meshStandardMaterial map={map} bumpMap={bump} bumpScale={1.2} emissiveMap={emissive} emissive="#ffd9a6" emissiveIntensity={0.22} roughness={0.6} color="#e9ddcc" />
       </mesh>
       {/* the gold pyramid over the entrance */}
       <mesh position={[-6, 3.1, 3.4]} rotation-y={Math.PI / 4} castShadow>
         <coneGeometry args={[4.4, 6.2, 4, 1]} />
-        <meshStandardMaterial color="#e6a94a" emissive="#b8620a" emissiveIntensity={0.35} metalness={0.55} roughness={0.35} flatShading />
+        <meshStandardMaterial color="#e9b45a" metalness={0.85} roughness={0.22} emissive="#7a4206" emissiveIntensity={0.25} flatShading />
       </mesh>
     </group>
   );
 }
 
-/** Ramesses II's obelisk, hung on four columns above a glass base. */
+/** Ramesses II's obelisk in pink granite, its faces carved with cartouches, raised on four columns. */
 function HangingObelisk() {
   const ob = useRef<THREE.Group>(null);
+  const granite = useTexture('/images/textures/granite-cartouches.jpg');
+  const [faceMap, faceBump, capMap] = useMemo(() => {
+    const face = granite.clone();
+    face.wrapS = face.wrapT = THREE.RepeatWrapping;
+    // the middle of the photo holds the two cartouches; repeat them up the shaft
+    face.repeat.set(0.5, 3.2);
+    face.offset.set(0.33, 0);
+    face.colorSpace = THREE.SRGBColorSpace;
+    face.anisotropy = 8;
+    face.needsUpdate = true;
+    const bump = face.clone();
+    bump.colorSpace = THREE.NoColorSpace;
+    bump.needsUpdate = true;
+    const cap = granite.clone();
+    cap.repeat.set(0.25, 0.25);
+    cap.colorSpace = THREE.SRGBColorSpace;
+    cap.needsUpdate = true;
+    return [face, bump, cap];
+  }, [granite]);
+  const shaft = useMemo(() => obeliskShaft(1.15, 0.78, 7.6), []);
   useFrame(({ clock }) => {
-    if (ob.current) ob.current.position.y = 3.15 + Math.sin(clock.elapsedTime * 0.9) * 0.05;
+    if (ob.current) ob.current.position.y = 3.45 + Math.sin(clock.elapsedTime * 0.8) * 0.03;
   });
   const cols: [number, number][] = [
-    [-1.3, -1.3],
-    [1.3, -1.3],
-    [-1.3, 1.3],
-    [1.3, 1.3],
+    [-1.25, -1.25],
+    [1.25, -1.25],
+    [-1.25, 1.25],
+    [1.25, 1.25],
   ];
   return (
     <group position={[-7.5, 0, 1.5]}>
-      <mesh position={[0, 0.12, 0]} receiveShadow>
-        <boxGeometry args={[4.4, 0.24, 4.4]} />
-        <meshStandardMaterial color="#d8c4a8" roughness={0.8} />
+      {/* polished dark granite podium with a glass window over the base */}
+      <mesh position={[0, 0.15, 0]} receiveShadow castShadow>
+        <boxGeometry args={[4.6, 0.3, 4.6]} />
+        <meshStandardMaterial color="#2c2724" roughness={0.25} metalness={0.1} />
       </mesh>
-      <mesh position={[0, 0.27, 0]}>
-        <boxGeometry args={[2.2, 0.04, 2.2]} />
-        <meshStandardMaterial color="#a9d3db" transparent opacity={0.55} metalness={0.2} roughness={0.05} />
+      <mesh position={[0, 0.31, 0]} rotation-x={-Math.PI / 2}>
+        <planeGeometry args={[2.3, 2.3]} />
+        <meshStandardMaterial color="#9fc6cc" roughness={0.05} metalness={0.2} transparent opacity={0.55} />
       </mesh>
       {cols.map(([x, z]) => (
-        <mesh key={`${x}${z}`} position={[x, 1.6, z]} castShadow>
-          <cylinderGeometry args={[0.16, 0.2, 3.2, 10]} />
-          <meshStandardMaterial color="#3a332d" roughness={0.6} />
-        </mesh>
+        <group key={`${x}${z}`} position={[x, 0, z]}>
+          <mesh position={[0, 1.85, 0]} castShadow>
+            <cylinderGeometry args={[0.13, 0.13, 3.1, 24]} />
+            <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.32} />
+          </mesh>
+          <mesh position={[0, 0.36, 0]}>
+            <cylinderGeometry args={[0.22, 0.24, 0.12, 24]} />
+            <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.35} />
+          </mesh>
+        </group>
       ))}
-      <group ref={ob} position={[0, 3.15, 0]}>
-        <mesh position={[0, 3.6, 0]} castShadow>
-          <boxGeometry args={[1.15, 7.2, 1.15]} />
-          <meshStandardMaterial color="#b67c6b" roughness={0.75} flatShading />
+      {/* the steel cradle the shaft sits in */}
+      <mesh position={[0, 3.38, 0]} castShadow>
+        <boxGeometry args={[2.9, 0.14, 2.9]} />
+        <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.32} />
+      </mesh>
+      <group ref={ob} position={[0, 3.45, 0]}>
+        <mesh geometry={shaft} castShadow receiveShadow>
+          <meshStandardMaterial map={faceMap} bumpMap={faceBump} bumpScale={2.5} roughness={0.62} color="#f2d7cc" />
         </mesh>
-        <mesh position={[0, 7.75, 0]} rotation-y={Math.PI / 4} castShadow>
-          <coneGeometry args={[0.81, 1.1, 4]} />
-          <meshStandardMaterial color={GOLD} metalness={0.4} roughness={0.35} emissive="#6b4410" emissiveIntensity={0.3} flatShading />
+        <mesh position={[0, 7.6 + 0.36, 0]} rotation-y={Math.PI / 4} castShadow>
+          <coneGeometry args={[0.78 / Math.SQRT2 + 0.001, 0.72, 4, 1]} />
+          <meshStandardMaterial map={capMap} roughness={0.55} color="#f2d7cc" flatShading />
         </mesh>
       </group>
     </group>
   );
 }
 
-function AnubisPlinth() {
-  const paint = useMemo(
-    () => ({
-      AnubisMaterial: { color: BASALT, roughness: 0.55, metalness: 0.1 },
-      AnhkMaterial: { color: GOLD, roughness: 0.35, metalness: 0.4, emissive: '#6b4410', emissiveIntensity: 0.3 },
-      ScepterMaterial: { color: GOLD, roughness: 0.35, metalness: 0.4, emissive: '#6b4410', emissiveIntensity: 0.3 },
-    }),
-    [],
-  );
+// stone finishes for the scans (STL scans carry no colour of their own)
+const STONE = {
+  black: { '*': { color: '#2a2624', roughness: 0.34, metalness: 0.05 } },
+  red: { '*': { color: '#9c6556', roughness: 0.5, metalness: 0.02 } },
+  limestone: { '*': { color: '#dccab0', roughness: 0.75 } },
+};
+
+/** The statue the visitor finds: Thutmose III seated, in black granite, on a lit plinth. */
+function FoundStatue() {
   return (
     <group position={[7.4, 0, 0]}>
-      <mesh position={[0, 0.6, 0]} castShadow receiveShadow>
-        <boxGeometry args={[2.4, 1.2, 2.4]} />
-        <meshStandardMaterial color="#f3ebe0" roughness={0.9} />
+      <Plinth w={2.2} h={1.2} d={2.2} position={[0, 0, 0]} />
+      <mesh position={[0, 1.215, 0]}>
+        <boxGeometry args={[2.26, 0.03, 2.26]} />
+        <meshStandardMaterial color="#ea7200" roughness={0.5} />
       </mesh>
-      <mesh position={[0, 1.22, 0]}>
-        <boxGeometry args={[2.5, 0.05, 2.5]} />
-        <meshStandardMaterial color={SUN} />
-      </mesh>
-      <Model url={MODELS.anubis} height={2.9} position={[0, 1.25, 0]} rotation={[0, -0.6, 0]} paint={paint} />
-      <pointLight position={[-1.6, 3.8, 2.6]} intensity={14} distance={9} decay={2} color="#ffd29a" />
+      <Model url={MODELS.thutmose} height={2.9} position={[0, 1.23, 0]} rotation={[0, -0.35, 0]} paint={STONE.black} />
+      <pointLight position={[-1.8, 4.2, 2.8]} intensity={14} distance={10} decay={2} color="#ffd8a8" />
     </group>
   );
 }
 
-/** The badge: a gold seal with the obelisk mark, turning slowly in the sky. */
+/** Statues lining the back of the forecourt, each on its plinth, facing the visitor. */
+function Avenue() {
+  const pieces: { url: string; x: number; z: number; h: number; plinth: number; paint: (typeof STONE)[keyof typeof STONE]; ry: number }[] = [
+    { url: MODELS.khonsu, x: -15, z: -7, h: 3.2, plinth: 0.9, paint: STONE.black, ry: 0.25 },
+    { url: MODELS.ramesses, x: -2.2, z: -9, h: 3.8, plinth: 1.0, paint: STONE.red, ry: 0.05 },
+    { url: MODELS.sekhmet, x: 2.6, z: -8.5, h: 3.1, plinth: 1.0, paint: STONE.black, ry: -0.1 },
+    { url: MODELS.royalHead, x: 13.5, z: -6, h: 1.35, plinth: 1.9, paint: STONE.limestone, ry: -0.45 },
+  ];
+  return (
+    <group>
+      {pieces.map((p) => (
+        <group key={p.url} position={[p.x, 0, p.z]}>
+          <Plinth w={p.h * 0.55 + 0.6} h={p.plinth} d={p.h * 0.55 + 0.6} position={[0, 0, 0]} />
+          <Model url={p.url} height={p.h} position={[0, p.plinth, 0]} rotation={[0, p.ry, 0]} paint={p.paint} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** The badge: a struck gold seal with the obelisk mark, turning slowly in the sky. */
 function Seal({ progress }: { progress: MotionValue<number> }) {
   const g = useRef<THREE.Group>(null);
   const holder = useRef<THREE.Group>(null);
+  const face = useMemo(sealFace, []);
   useFrame(({ clock }, dt) => {
     if (!g.current || !holder.current) return;
-    g.current.rotation.y += dt * 0.5;
+    g.current.rotation.y += dt * 0.45;
     g.current.position.y = Math.sin(clock.elapsedTime * 1.2) * 0.12;
     // the seal is struck only as the walk reaches the last scene
     const show = THREE.MathUtils.smoothstep(progress.get(), 0.6, 0.85);
@@ -269,96 +314,120 @@ function Seal({ progress }: { progress: MotionValue<number> }) {
     <group ref={holder} position={[0, 9.6, -4]} scale={0.0001}>
       <group ref={g}>
         <mesh rotation-x={Math.PI / 2} castShadow>
-          <cylinderGeometry args={[1.7, 1.7, 0.26, 48]} />
-          <meshStandardMaterial color="#e3ab4c" metalness={0.4} roughness={0.32} emissive="#8a4f0c" emissiveIntensity={0.35} />
+          <cylinderGeometry args={[1.7, 1.7, 0.24, 96]} />
+          <meshStandardMaterial color={GOLD} metalness={1} roughness={0.3} envMapIntensity={0.35} />
         </mesh>
         <mesh>
-          <torusGeometry args={[1.7, 0.09, 12, 64]} />
-          <meshStandardMaterial color={SUN} metalness={0.3} roughness={0.4} emissive="#7a3a00" emissiveIntensity={0.3} />
+          <torusGeometry args={[1.7, 0.1, 24, 128]} />
+          <meshStandardMaterial color={GOLD} metalness={1} roughness={0.22} envMapIntensity={0.4} />
         </mesh>
-        {[0.14, -0.14].map((z) => (
-          <group key={z} position={[0, 0, z]}>
-            <mesh position={[0, -0.05, 0]}>
-              <boxGeometry args={[0.36, 1.7, 0.06]} />
-              <meshStandardMaterial color="#2e251c" />
-            </mesh>
-            <mesh position={[0, 0.98, 0]} rotation-z={Math.PI / 4}>
-              <boxGeometry args={[0.26, 0.26, 0.06]} />
-              <meshStandardMaterial color="#2e251c" />
-            </mesh>
-          </group>
+        {[0.121, -0.121].map((z) => (
+          <mesh key={z} position={[0, 0, z]} rotation-y={z < 0 ? Math.PI : 0}>
+            <circleGeometry args={[1.66, 96]} />
+            <meshStandardMaterial map={face.map} bumpMap={face.bump} bumpScale={3} metalness={1} roughness={0.32} envMapIntensity={0.35} />
+          </mesh>
         ))}
       </group>
-      <Sparkles count={40} scale={[5, 4, 3]} size={4} speed={0.4} color="#ffd38f" />
+      <Sparkles count={50} scale={[5, 4, 3]} size={3.5} speed={0.35} color="#ffd38f" />
     </group>
   );
 }
 
-function Scenery() {
-  const stone = useMemo(() => ({ '*': { color: STONE, roughness: 0.95 } }), []);
+/** The Giza pyramids on the horizon, built in stone courses. */
+function Pyramids() {
+  const bump = useMemo(coursesBump, []);
+  const list: [number, number, number, number][] = [
+    // x, z, base, height
+    [36, -95, 30, 19],
+    [6, -110, 28, 18],
+    [-20, -100, 14, 9],
+  ];
   return (
     <group>
-      <Model url={MODELS.pyramids} height={16} position={[30, 0, -72]} paint={stone} castShadow={false} />
-      <Model url={MODELS.pyramid} height={9} position={[-34, 0, -58]} rotation={[0, 0.6, 0]} paint={stone} castShadow={false} />
-      <Model url={MODELS.stepPyramid} height={5} position={[-52, 0, -40]} paint={stone} castShadow={false} />
-      {[
-        [-14, -4, 4.2],
-        [-12.5, 6, 3.6],
-        [14, -6, 4.4],
-        [15.5, 5, 3.8],
-        [-18, 12, 4],
-        [19, 13, 4.6],
-        [-4.5, -9, 3.4],
-        [4.5, -9.5, 3.6],
-      ].map(([x, z, h], i) => (
-        <Model key={i} url={MODELS.palm} height={h} position={[x, 0, z]} rotation={[0, i * 1.3, 0]} />
+      {list.map(([x, z, b, h]) => (
+        <mesh key={x} position={[x, h / 2, z]} rotation-y={Math.PI / 4 + 0.12}>
+          <coneGeometry args={[b / Math.SQRT2, h, 4, 1]} />
+          <meshStandardMaterial color="#d9bf98" roughness={0.95} bumpMap={bump} bumpScale={0.8} flatShading />
+        </mesh>
       ))}
-      <Model url={MODELS.rocks} height={0.8} position={[10.5, 0, 4.5]} />
-      <Model url={MODELS.rocks} height={0.6} position={[-10.5, 0, 6]} rotation={[0, 2, 0]} />
       {/* low sun over the plateau */}
-      <mesh position={[-60, 18, -150]}>
-        <circleGeometry args={[9, 48]} />
-        <meshBasicMaterial color="#f7b267" fog={false} transparent opacity={0.9} />
+      <mesh position={[-60, 16, -170]}>
+        <circleGeometry args={[9, 64]} />
+        <meshBasicMaterial color="#ffc27a" fog={false} toneMapped={false} />
       </mesh>
     </group>
   );
 }
 
+/** Reflections and soft fill light from a real low-sun desert sky (Poly Haven, CC0). */
+function Reflections() {
+  return <Environment files="/hdri/rogland_sunset_1k.hdr" environmentIntensity={0.75} />;
+}
+
+/** Start fetching the scene's files early (called while the visitor is still on the hero). */
+export function preloadScene() {
+  preloadModels();
+  useTexture.preload('/images/textures/granite-cartouches.jpg');
+  for (const n of ['sand', 'sandstone-blocks']) for (const m of ['color', 'normal', 'roughness']) useTexture.preload(`/textures/${n}/${m}.jpg`);
+}
+
 export default function TrailScene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
+  // ambient occlusion and bloom cost GPU time, so phones and small screens skip them
+  const rich = typeof window !== 'undefined' && window.innerWidth >= 900;
   return (
     <Canvas
-      shadows
-      dpr={[1, 1.6]}
+      shadows="soft"
+      dpr={[1, rich ? 1.5 : 1.25]}
       frameloop={active ? 'always' : 'demand'}
       camera={{ fov: 42, near: 0.1, far: 900, position: STOPS[0].pos }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      gl={{ antialias: !rich, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92 }}
       aria-hidden="true"
     >
-      <fog attach="fog" args={['#f6e3cf', 40, 190]} />
-      <hemisphereLight args={['#fff1de', '#c89f74', 0.9]} />
+      <fog attach="fog" args={['#efd3b4', 70, 280]} />
+      <hemisphereLight args={['#ffe9cf', '#9a7550', 0.35]} />
       <directionalLight
-        position={[-22, 30, 18]}
-        intensity={2.2}
-        color="#ffd9a8"
+        position={[-26, 24, 16]}
+        intensity={3.4}
+        color="#ffd6a0"
         castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-camera-left={-30}
-        shadow-camera-right={30}
-        shadow-camera-top={30}
-        shadow-camera-bottom={-30}
-        shadow-bias={-0.0004}
+        shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
+        shadow-camera-left={-32}
+        shadow-camera-right={32}
+        shadow-camera-top={32}
+        shadow-camera-bottom={-32}
+        shadow-bias={-0.0003}
+        shadow-normalBias={0.04}
       />
       <Sky />
+      {/* each piece loads on its own, so the sky and ground show at once and the statues arrive as they finish */}
+      <Suspense fallback={null}>
+        <Reflections />
+      </Suspense>
       <Suspense fallback={null}>
         <Ground />
-        <Facade />
-        <HangingObelisk />
-        <AnubisPlinth />
-        <Seal progress={progress} />
-        <Scenery />
-        <Sparkles count={90} scale={[60, 10, 40]} position={[0, 4, 0]} size={2.2} speed={0.25} color="#fff3df" opacity={0.6} />
       </Suspense>
+      <Facade />
+      <Pyramids />
+      <Seal progress={progress} />
+      <Suspense fallback={null}>
+        <HangingObelisk />
+      </Suspense>
+      <Suspense fallback={null}>
+        <FoundStatue />
+      </Suspense>
+      <Suspense fallback={null}>
+        <Avenue />
+      </Suspense>
+      <ContactShadows position={[0, 0.03, 2]} opacity={0.45} scale={40} blur={2.2} far={6} resolution={rich ? 1024 : 512} color="#5a3d22" />
+      <Sparkles count={70} scale={[60, 10, 40]} position={[0, 4, 0]} size={2} speed={0.2} color="#fff3df" opacity={0.5} />
       <CameraRig progress={progress} />
+      {rich ? (
+        <EffectComposer multisampling={4}>
+          <N8AO aoRadius={1.6} intensity={2.2} distanceFalloff={0.6} color="#3a2410" />
+          <Bloom mipmapBlur luminanceThreshold={0.92} intensity={0.45} />
+          <Vignette offset={0.28} darkness={0.42} />
+        </EffectComposer>
+      ) : null}
     </Canvas>
   );
 }

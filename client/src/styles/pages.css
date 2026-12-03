@@ -396,8 +396,8 @@
   overflow: hidden;
   white-space: nowrap;
   border-right: 2px solid var(--sun);
-  width: 6ch;
-  animation: type 1.4s steps(6) 0.3s both, caret 0.8s step-end infinite;
+  width: 12ch;
+  animation: type 1.8s steps(12) 0.3s both, caret 0.8s step-end infinite;
 }
 @keyframes type {
   from {

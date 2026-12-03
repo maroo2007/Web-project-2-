@@ -31,8 +31,8 @@ export const SCENES: Scene[] = [
     title: 'Find the statue, type its name',
     body: 'Walk there, look closely and type what you think it is. Type Ramesses II on the Ramesses III step and you get a nudge instead of a miss.',
     extra: 'answer',
-    photo: '/images/artifacts/anubis.jpg',
-    photoAlt: 'The Anubis shrine from the tomb of Tutankhamun.',
+    photo: '/images/artifacts/thutmose-iii.jpg',
+    photoAlt: 'A statue of King Thutmose III.',
   },
   {
     title: 'Collect the badge',
@@ -55,7 +55,7 @@ function Extra({ kind }: { kind: Scene['extra'] }) {
     return (
       <div className="jx-answer" aria-hidden="true">
         <span className="jx-answer__input">
-          <span className="jx-type">Anubis</span>
+          <span className="jx-type">Thutmose III</span>
         </span>
         <span className="jx-answer__ok">
           <Check /> Correct, +150
@@ -120,6 +120,17 @@ export function Journey() {
   useMotionValueEvent(scrollYProgress, 'change', (p) => {
     setScene(Math.min(SCENES.length - 1, Math.max(0, Math.round(p * (SCENES.length - 1)))));
   });
+
+  // While the visitor reads the hero, fetch three.js and the scene's files in the background.
+  useEffect(() => {
+    if (reduce || !webgl) return;
+    const start = () => import('./TrailScene').then((m) => m.preloadScene());
+    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
+    const id = w.requestIdleCallback ? w.requestIdleCallback(start) : window.setTimeout(start, 1500);
+    return () => {
+      if (!w.requestIdleCallback) window.clearTimeout(id);
+    };
+  }, [reduce, webgl]);
 
   // Render the WebGL scene only while the section is on screen.
   useEffect(() => {

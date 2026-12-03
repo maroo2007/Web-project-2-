@@ -49,7 +49,7 @@ Rules: orange buttons carry dark brown text (`#2e251c` on `#ea7200` is 4.9:1); w
 
 ## 3D scene
 
-A dusk diorama of the GEM forecourt built with react-three-fiber: the triangle-tiled facade (a canvas texture), the gold entrance pyramid, the hanging obelisk on four columns, Anubis on a plinth, and a gold seal. CC0 / CC-BY low-poly models (credited in the README) are recoloured in code. The canvas only renders while on screen.
+A late-afternoon view of the GEM forecourt built with react-three-fiber. The obelisk is modelled in code with the real taper and wrapped in a photo of carved pink granite with a relief map; the facade is a skin of triangular panels with recessed joints; the pyramids show stone courses. The statues are photogrammetry scans of real Egyptian sculpture (Thutmose III, Ramesses II, Sekhmet, Khonsu, a royal head), given black granite, red granite or limestone finishes. Lighting is a CC0 sunset HDRI plus a low warm sun with soft shadows; on desktop, ambient occlusion, a light bloom and a vignette are added. Each piece loads on its own and the files are fetched in the background while the visitor reads the hero. The canvas only renders while on screen.
 
 ## Imagery
 
