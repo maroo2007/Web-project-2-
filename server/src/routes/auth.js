@@ -98,6 +98,12 @@ router.post(
 
 router.get(
   '/me',
+  (req, res, next) => {
+    // Anonymous visitor with no session at all: a normal answer, not an error.
+    // With a refresh cookie but an expired access token, answer 401 so the client refreshes.
+    if (!req.user && !req.cookies?.mq_refresh) return res.json({ user: null });
+    next();
+  },
   requireAuth,
   asyncHandler(async (req, res) => {
     const user = await db.one('SELECT id, email, display_name, role, is_active FROM users WHERE id = $1', [req.user.id]);
