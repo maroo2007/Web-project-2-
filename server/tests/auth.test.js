@@ -72,6 +72,8 @@ describe('authentication', () => {
     expect(me.body.user.role).toBe('curator');
     expect(me.body.user.museums.map((m) => m.slug)).toEqual(['nile-valley', 'pharos-maritime']);
     expect((await agent.post('/api/v1/auth/logout')).status).toBe(204);
-    expect((await agent.get('/api/v1/auth/me')).status).toBe(401);
+    // Signed out: /me answers "nobody" and protected routes refuse with 401.
+    expect((await agent.get('/api/v1/auth/me')).body).toEqual({ user: null });
+    expect((await agent.get('/api/v1/play/me')).status).toBe(401);
   });
 });

@@ -83,9 +83,12 @@ export function setSessionCookies(res, { access, refresh }) {
     path: '/api/v1/auth',
     maxAge: config.refreshTokenTtlSec * 1000,
   });
+  // Readable hint (no secret in it) so the browser only tries a silent refresh when a session exists.
+  res.cookie('mq_session', '1', { secure: config.isProd, sameSite: 'strict', path: '/', maxAge: config.refreshTokenTtlSec * 1000 });
 }
 
 export function clearSessionCookies(res) {
   res.clearCookie('mq_access', { ...baseCookie(), path: '/api' });
   res.clearCookie('mq_refresh', { ...baseCookie(), path: '/api/v1/auth' });
+  res.clearCookie('mq_session', { secure: config.isProd, sameSite: 'strict', path: '/' });
 }
