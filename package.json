@@ -1,10 +1,10 @@
 {
   "name": "musequest",
   "private": true,
-  "version": "1.0.0",
-  "description": "MuseQuest: a gamified museum engagement and analytics platform",
-  "type": "module",
+  "version": "2.0.0",
+  "description": "MuseQuest: read the riddle, find the statue, discover the museum.",
   "workspaces": [
+    "shared",
     "server",
     "client"
   ],
@@ -12,13 +12,11 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "npm run dev --workspace server & npm run dev --workspace client",
     "dev:server": "npm run dev --workspace server",
     "dev:client": "npm run dev --workspace client",
-    "migrate": "npm run migrate --workspace server",
     "seed": "npm run seed --workspace server",
-    "build": "npm run build --workspace client",
-    "vercel-build": "npm run migrate && npm run build",
-    "test": "npm test --workspace server && npm test --workspace client"
+    "build": "npm run build --workspace server && npm run build --workspace client",
+    "test": "npm test --workspace server && npm test --workspace client",
+    "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client"
   }
 }

@@ -1,0 +1,56 @@
+# Render Blueprint for the MuseQuest API (master doc 16).
+# The database is Neon (DATABASE_URL), media is Cloudinary. Deploys are triggered by
+# .github/workflows/deploy.yml after CI passes on main (autoDeploy is off).
+services:
+  - type: web
+    name: musequest-api
+    runtime: node
+    plan: free # keep-warm.yml pings it every 10 min; switch to starter (no sleep) for the defense period
+    region: frankfurt
+    branch: main
+    autoDeploy: false
+    # --include=dev: the build needs TypeScript, tsup and the Prisma CLI even though NODE_ENV=production.
+    buildCommand: npm ci --include=dev && npx prisma migrate deploy --schema server/prisma/schema.prisma && npm run build --workspace server
+    startCommand: npm run start --workspace server
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "20"
+      - key: APP_VERSION
+        value: 2.0.0
+      - key: DATABASE_URL
+        sync: false # Neon connection string with ?sslmode=require
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: REFRESH_TOKEN_PEPPER
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # e.g. https://musequest.vercel.app
+      - key: API_PUBLIC_URL
+        sync: false # e.g. https://musequest-api.onrender.com
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: SWAGGER_ENABLED
+        value: "true" # the README links the live Swagger UI
+      - key: JOBS_ENABLED
+        value: "true"
+      - key: LOG_LEVEL
+        value: info
+      - key: SEED_ADMIN_EMAIL
+        sync: false
+      - key: SEED_ADMIN_PASSWORD
+        sync: false
+      - key: SEED_CURATOR_EMAIL
+        sync: false
+      - key: SEED_CURATOR_PASSWORD
+        sync: false
+      - key: SEED_VISITOR_EMAIL
+        sync: false
+      - key: SEED_VISITOR_PASSWORD
+        sync: false
