@@ -1,50 +1,78 @@
 name: CI
 
-# Continuous integration on every pull request and every push to main.
-# Continuous deployment: Vercel's Git integration builds and deploys main to
-# production on every push; the smoke job then verifies the live health check.
-# Protect main on GitHub (require the "Test and build" check) so only green
-# pull requests can be merged and deployed.
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test and build
+  build-and-test:
+    name: Typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: musequest_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Backend integration tests run against this service container (no embedded Postgres in CI).
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/musequest_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install (from the lockfile)
+        run: npm ci
+
+      - name: Apply database migrations
+        run: npx prisma migrate deploy --schema server/prisma/schema.prisma
+
+      - name: Lint
+        run: npm run lint --workspaces --if-present
+
+      - name: Typecheck
+        run: |
+          npm run typecheck --workspace server
+          npm run typecheck --workspace client --if-present
+
+      - name: Backend tests (Jest + Supertest)
+        run: npm test --workspace server
+
+      - name: Frontend tests (Jest + React Testing Library)
+        run: npm test --workspace client
+
+      - name: Build
+        run: |
+          npm run build --workspace server
+          npm run build --workspace client
+
+      - name: Dependency audit
+        run: npm audit --audit-level=high
+
+  secret-scan:
+    name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: API integration tests (in-memory Postgres)
-        run: npm test --workspace server
-      - name: Front-end component tests
-        run: npm test --workspace client
-      - name: Production build
-        run: npm run build
-      - name: Dependency audit (see docs/report for the one accepted transitive advisory)
-        run: npm audit --omit=dev --audit-level=critical
-
-  smoke:
-    name: Production health check
-    needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Wait for the Vercel deployment, then check /api/health
-        run: |
-          for i in $(seq 1 30); do
-            code=$(curl -s -o body.json -w '%{http_code}' https://musequest.vercel.app/api/health || true)
-            if [ "$code" = "200" ] && grep -q '"database":"up"' body.json; then cat body.json; exit 0; fi
-            sleep 20
-          done
-          echo "Health check failed"; cat body.json; exit 1
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,49 @@
+name: Deploy
+
+# Runs after CI succeeds on main: trigger the Render deploy hook (Render's build runs
+# npm ci, prisma migrate deploy and the server build), then smoke-test /api/health.
+# Vercel deploys the client from main through its Git integration.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-api:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    env:
+      API_URL: ${{ vars.API_URL }}
+    steps:
+      - name: Trigger the Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          test -n "$RENDER_DEPLOY_HOOK_URL" || { echo "RENDER_DEPLOY_HOOK_URL secret is not set"; exit 1; }
+          curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+          echo "Deploy triggered for ${{ github.event.workflow_run.head_sha }}"
+
+      - name: Wait for the new version to go live
+        run: sleep 120
+
+      - name: Smoke test /api/health
+        run: |
+          test -n "$API_URL" || { echo "Set the API_URL repository variable (e.g. https://musequest-api.onrender.com)"; exit 1; }
+          for i in $(seq 1 40); do
+            code=$(curl -s -o health.json -w '%{http_code}' "$API_URL/api/health" || true)
+            if [ "$code" = "200" ]; then
+              cat health.json; echo
+              exit 0
+            fi
+            echo "Attempt $i: HTTP $code, retrying in 15s"
+            sleep 15
+          done
+          echo "Health check did not return 200"
+          exit 1
