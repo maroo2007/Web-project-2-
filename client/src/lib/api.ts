@@ -166,6 +166,9 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
 
   if (res.status === 204) return undefined as T;
   const isJson = res.headers.get('content-type')?.includes('application/json');
+  // a JSON API that answers with something else (an HTML page from a proxy or a host that
+  // doesn't know the route) is treated as an outage, not handed to the page as data
+  if (res.ok && !isJson) throw new ApiError(502, 'BAD_RESPONSE', 'The server sent an unexpected answer. Try again in a moment.');
   const data = isJson ? await res.json() : await res.text();
   if (!res.ok) {
     const e = (isJson && (data as { error?: { code: string; message: string; details?: ApiError['details'] } }).error) || {

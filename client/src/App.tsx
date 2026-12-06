@@ -1,5 +1,6 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { RouteError } from './pages/RouteError';
 import { SiteLayout, StaffLayout, AdminLayout, StaffIndex } from './app/Layouts';
 import { PublicOnly, RequireAuth, RequireRole } from './app/guards';
 import { LoadingBlock } from './components/States';
@@ -43,6 +44,8 @@ const visitor = (el: ReactNode) => (
 export const routes = [
   {
     element: <SiteLayout />,
+    // anything a page throws while rendering lands here instead of the router's default screen
+    errorElement: <RouteError />,
     children: [
       { path: '/', element: page(<Home />) },
       { path: '/signin', element: <PublicOnly>{page(<SignIn />)}</PublicOnly> },
