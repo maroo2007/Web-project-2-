@@ -4,12 +4,12 @@ import { Environment, Lightformer, Preload, useTexture } from '@react-three/drei
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import { Model, MODELS, preloadModels } from './Model';
-import { facadePanels, obeliskShaft, sealFace } from './surfaces';
+import { cairoMap, obeliskShaft, sealFace } from './surfaces';
 
 /**
  * "How a visit works" as a turntable: one object per scene, turning slowly on a plain
  * sand-coloured ground. Scrolling hands over from one object to the next:
- * the gold entrance pyramid, the hanging obelisk, a statue to find, then the badge.
+ * a map with the museum pinned, the hanging obelisk, a statue to find, then the badge.
  */
 
 const GOLD = '#d9a748';
@@ -188,100 +188,136 @@ function Slot({
   );
 }
 
+/** A map marker: a round head tapering to a point at the bottom (the point sits at y = 0). */
+function usePinGeometry(height: number, radius: number) {
+  return useMemo(() => {
+    const d = height - radius; // tip to the centre of the head
+    const a0 = -Math.asin(radius / d); // where the taper meets the head
+    const pts = [new THREE.Vector2(0, 0)];
+    for (let i = 0; i <= 24; i++) {
+      const a = a0 + ((Math.PI / 2 - a0) * i) / 24;
+      pts.push(new THREE.Vector2(Math.max(1e-4, radius * Math.cos(a)), d + radius * Math.sin(a)));
+    }
+    return new THREE.LatheGeometry(pts, 32);
+  }, [height, radius]);
+}
+
 /**
- * A miniature of the Grand Egyptian Museum: the long block with its sloping facade of
- * triangular alabaster panels, the gold glass pyramid at the entrance, and the hanging
- * obelisk on the plaza in front. Built in code, so it costs no download.
+ * "Choose a museum": a folded paper map of Giza and central Cairo on a small easel,
+ * with an orange pin hovering over the Grand Egyptian Museum and a dark one on Tahrir.
  */
-function GemMiniature() {
-  const skin = useMemo(facadePanels, []);
-  // side profile (x forward, y up) of the block: the facade rises from the plaza to the roof
-  const FRONT = 0.75;
-  const TOP_Z = -0.3;
-  const HEIGHT = 1.15;
-  const LENGTH = 2.9;
-  const body = useMemo(() => {
-    const shape = new THREE.Shape();
-    shape.moveTo(FRONT, 0);
-    shape.lineTo(TOP_Z, HEIGHT);
-    shape.lineTo(-0.85, HEIGHT);
-    shape.lineTo(-0.85, 0);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: LENGTH, bevelEnabled: false });
-    geo.translate(0, 0, -LENGTH / 2);
-    geo.rotateY(-Math.PI / 2); // length along x, the facade facing the viewer (+z)
+function MuseumMap() {
+  const paper = useMemo(cairoMap, []);
+  const W = 3; // flat width of the sheet
+  const H = 2.1;
+  const FOLD = 0.2; // how deep each fold of the sheet is
+  const LEAN = 0.55; // the easel leans back this far from upright
+  const SHELF = 0.42; // the sheet's bottom edge, measured up the easel
+  const panelW = W / 3;
+  const dx = Math.sqrt(panelW * panelW - FOLD * FOLD);
+  const sheet = useMemo(() => {
+    // four columns of vertices, every other one pushed forward: a sheet folded in three
+    const geo = new THREE.PlaneGeometry(W, H, 3, 1);
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const col = Math.round((pos.getX(i) / W + 0.5) * 3);
+      pos.setX(i, (col - 1.5) * dx);
+      pos.setZ(i, col % 2 ? FOLD : 0);
+    }
+    geo.computeVertexNormals();
     return geo;
-  }, []);
-  const facade = useMemo(() => {
-    const run = FRONT - TOP_Z;
-    const len = Math.hypot(run, HEIGHT);
-    const lean = Math.PI / 2 - Math.atan2(HEIGHT, run); // how far the facade leans back from vertical
-    const map = skin.map.clone();
-    // keep the panels equilateral: the texture tile is 4:1 and the facade is about 2.9 x 1.5
-    map.repeat.set(0.7, 1.45);
-    map.needsUpdate = true;
-    const emissive = skin.emissive.clone();
-    emissive.repeat.set(0.7, 1.45);
-    emissive.needsUpdate = true;
-    return { len, lean, mid: [(FRONT + TOP_Z) / 2, HEIGHT / 2] as const, map, emissive };
-  }, [skin]);
-  const tinyObelisk = useMemo(() => obeliskShaft(0.1, 0.068, 0.78), []);
-  const legs: [number, number][] = [
-    [-0.12, -0.12],
-    [0.12, -0.12],
-    [-0.12, 0.12],
-    [0.12, 0.12],
-  ];
+  }, [dx]);
+
+  // a point on the sheet (fractions from the top left, like the drawing) in the easel's frame
+  const onSheet = (u: number, v: number) => {
+    const c = u * 3;
+    const i = Math.min(2, Math.floor(c));
+    const z = THREE.MathUtils.lerp(i % 2 ? FOLD : 0, (i + 1) % 2 ? FOLD : 0, c - i);
+    return new THREE.Vector3((c - 1.5) * dx, SHELF + (1 - v) * H, z + 0.01);
+  };
+  const toWorld = (p: THREE.Vector3) => p.clone().applyEuler(new THREE.Euler(-LEAN, 0, 0));
+  const gemAt = useMemo(() => onSheet(0.36, 0.56), []);
+  const gem = useMemo(() => toWorld(gemAt), [gemAt]);
+  const tahrir = useMemo(() => toWorld(onSheet(0.79, 0.36)), []);
+  // the GEM sits on the middle panel, which runs back from the fold at x = -dx/2
+  const panelYaw = Math.atan2(FOLD, dx);
+
+  const bigPin = usePinGeometry(0.78, 0.22);
+  const smallPin = usePinGeometry(0.5, 0.14);
+  const pin = useRef<THREE.Group>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime;
+    if (pin.current) pin.current.position.y = gem.y + 0.1 + Math.sin(t * 2.2) * 0.07;
+    if (ring.current) {
+      // a ring spreading out from the marked spot, once every 1.6 s
+      const u = (t % 1.6) / 1.6;
+      ring.current.scale.setScalar(0.4 + u * 1.6);
+      // fade() multiplies by the stored opacity, so set that rather than the opacity itself
+      (ring.current.material as THREE.Material).userData.baseOpacity = 0.75 * (1 - u);
+    }
+  });
+
+  const wood = <meshStandardMaterial transparent color="#5b4330" roughness={0.7} />;
+  const rearTop = toWorld(new THREE.Vector3(0, SHELF + H + 0.05, -0.08));
+  const rearFoot = new THREE.Vector3(0, 0, rearTop.z - 0.9);
+  const rearLen = rearTop.distanceTo(rearFoot);
+  const rearMid = rearTop.clone().add(rearFoot).multiplyScalar(0.5);
+  const rearTilt = Math.atan2(rearTop.z - rearFoot.z, rearTop.y - rearFoot.y);
+
   return (
-    <group position={[0, -1.62, -0.15]} scale={1.12}>
-      {/* the plaza */}
-      <mesh position={[0, 0.04, 0.45]}>
-        <boxGeometry args={[3.7, 0.08, 2.5]} />
-        <meshStandardMaterial transparent color="#efe4d4" roughness={0.85} />
-      </mesh>
-      {/* the building block in pale stone */}
-      <mesh geometry={body} position={[0, 0.08, 0]}>
-        <meshStandardMaterial transparent color="#e6d8c4" roughness={0.8} />
-      </mesh>
-      {/* the facade skin of triangular alabaster panels, a few lit from inside */}
-      <mesh position={[0, 0.08 + facade.mid[1], facade.mid[0] + 0.006]} rotation-x={-facade.lean}>
-        <planeGeometry args={[LENGTH, facade.len]} />
-        <meshStandardMaterial
-          transparent
-          map={facade.map}
-          emissiveMap={facade.emissive}
-          emissive="#ffffff"
-          emissiveIntensity={0.9}
-          roughness={0.45}
-        />
-      </mesh>
-      {/* the gold glass pyramid over the entrance, standing proud of the facade */}
-      <mesh position={[-0.35, 0.08 + 0.42, 0.55]} rotation-y={Math.PI / 4}>
-        <coneGeometry args={[0.62, 0.84, 4, 1]} />
-        <meshStandardMaterial transparent color="#f4c062" metalness={0.6} roughness={0.15} emissive="#c06a12" emissiveIntensity={0.55} flatShading />
-      </mesh>
-      <mesh position={[-0.35, 0.08 + 0.42, 0.55]} rotation-y={Math.PI / 4} scale={1.004}>
-        <coneGeometry args={[0.62, 0.84, 4, 5]} />
-        <meshBasicMaterial color="#6a4210" wireframe transparent opacity={0.45} />
-      </mesh>
-      {/* the hanging obelisk on its four legs in the plaza */}
-      <group position={[0.9, 0.08, 1.15]}>
-        {legs.map(([x, z]) => (
-          <mesh key={`${x}${z}`} position={[x, 0.12, z]}>
-            <cylinderGeometry args={[0.014, 0.014, 0.24, 6]} />
-            <meshStandardMaterial transparent color="#3b3430" metalness={0.8} roughness={0.35} />
+    <group position={[0, -1.62, 0.7]}>
+      <group rotation-x={-LEAN}>
+        {/* the easel: two uprights and the shelf the sheet rests on */}
+        {[-1, 1].map((s) => (
+          <mesh key={s} position={[s * 1.15, (SHELF + H + 0.2) / 2, -0.08]}>
+            <boxGeometry args={[0.07, SHELF + H + 0.2, 0.06]} />
+            {wood}
           </mesh>
         ))}
-        <mesh position={[0, 0.245, 0]}>
-          <boxGeometry args={[0.3, 0.015, 0.3]} />
-          <meshStandardMaterial transparent color="#3b3430" metalness={0.8} roughness={0.35} />
+        <mesh position={[0, SHELF - 0.03, 0.08]}>
+          <boxGeometry args={[W * 0.98, 0.06, 0.36]} />
+          {wood}
         </mesh>
-        <mesh geometry={tinyObelisk} position={[0, 0.25, 0]}>
-          <meshStandardMaterial transparent color="#c99482" roughness={0.6} />
+        <mesh geometry={sheet} position={[0, SHELF + H / 2, 0]}>
+          <meshStandardMaterial
+            transparent
+            map={paper}
+            emissiveMap={paper}
+            emissive="#ffffff"
+            emissiveIntensity={0.28}
+            roughness={0.92}
+            flatShading
+            side={THREE.DoubleSide}
+          />
         </mesh>
-        <mesh position={[0, 0.25 + 0.78 + 0.035, 0]} rotation-y={Math.PI / 4}>
-          <coneGeometry args={[0.068 / Math.SQRT2 + 0.001, 0.07, 4, 1]} />
-          <meshStandardMaterial transparent color="#c99482" roughness={0.55} flatShading />
+        <mesh ref={ring} position={gemAt} rotation-y={panelYaw}>
+          <ringGeometry args={[0.12, 0.17, 40]} />
+          <meshBasicMaterial transparent color="#EA7200" depthWrite={false} />
+        </mesh>
+      </group>
+      <mesh position={rearMid} rotation-x={rearTilt}>
+        <boxGeometry args={[0.07, rearLen, 0.06]} />
+        {wood}
+      </mesh>
+
+      {/* the pins stand upright, their points on the two museums */}
+      <group ref={pin} position={[gem.x, gem.y + 0.1, gem.z]}>
+        <mesh geometry={bigPin}>
+          <meshStandardMaterial transparent color="#EA7200" roughness={0.32} emissive="#7a3200" emissiveIntensity={0.25} />
+        </mesh>
+        <mesh position={[0, 0.56, 0.222]}>
+          <circleGeometry args={[0.085, 32]} />
+          <meshBasicMaterial transparent color="#fff8ec" />
+        </mesh>
+      </group>
+      <group position={tahrir}>
+        <mesh geometry={smallPin}>
+          <meshStandardMaterial transparent color="#4d4033" roughness={0.4} />
+        </mesh>
+        <mesh position={[0, 0.36, 0.142]}>
+          <circleGeometry args={[0.055, 32]} />
+          <meshBasicMaterial transparent color="#f5ecdc" />
         </mesh>
       </group>
     </group>
@@ -410,8 +446,8 @@ function TrailScene({ progress, active }: { progress: MotionValue<number>; activ
       <directionalLight position={[-5, 3, -4]} intensity={0.9} color="#cfe0ff" />
       <Studio />
       <Director progress={progress} show={show} />
-      <Slot index={0} show={show} sway={{ yaw: -0.45, amount: 0.38 }}>
-        <GemMiniature />
+      <Slot index={0} show={show} sway={{ yaw: 0, amount: 0.3 }}>
+        <MuseumMap />
       </Slot>
       <Suspense fallback={null}>
         <Slot index={1} show={show} turn={0.3}>

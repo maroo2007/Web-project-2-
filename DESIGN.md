@@ -49,7 +49,7 @@ Rules: orange buttons carry dark brown text (`#2e251c` on `#ea7200` is 4.9:1); w
 
 ## 3D scene
 
-"How a visit works" is a turntable on a plain sand ground (a CSS gradient; the canvas is transparent). Each of the four scenes shows one object turning slowly with a soft painted shadow under it: the gold entrance pyramid, the hanging obelisk (modelled in code and wrapped in a photo of carved pink granite), a photogrammetry scan of Thutmose III in black granite, and the gold badge seal. Scrolling sinks the current object and raises the next. Lighting is two lights plus reflections generated once from a few light panels; there are no shadows maps or post-processing. The scene runs at a steady 60 fps on the production build and only renders while the section is on screen.
+"How a visit works" is a turntable on a plain sand ground (a CSS gradient; the canvas is transparent). Each of the four scenes shows one object turning slowly with a soft painted shadow under it: a folded paper map of Giza and Cairo on an easel with an orange pin hovering over the Grand Egyptian Museum, the hanging obelisk (modelled in code and wrapped in a photo of carved pink granite), a photogrammetry scan of Thutmose III in black granite, and the gold badge seal. Scrolling sends the next object in to knock the current one off the stage. Lighting is two lights plus reflections generated once from a few light panels; there are no shadows maps or post-processing. The scene runs at a steady 60 fps on the production build and only renders while the section is on screen.
 
 ## Imagery
 

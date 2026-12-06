@@ -136,7 +136,7 @@ Install the Playwright browser once with `npx playwright install chromium`.
 ## Credits
 
 - **Photographs:** Wikimedia Commons, each under its own free licence. Author, licence and source for every file are in [`client/public/images/CREDITS.md`](client/public/images/CREDITS.md). Four artifact photos are stand-ins for the exact GEM object and are marked there.
-- **3D statue:** a photogrammetry scan of the seated Thutmose III from Karnak by OmarElAtabany (CC BY-SA 4.0, Wikimedia Commons), converted and compressed for the web; see [`client/public/models/hq/CREDITS.md`](client/public/models/hq/CREDITS.md). The obelisk, entrance pyramid and badge are modelled in code.
+- **3D statue:** a photogrammetry scan of the seated Thutmose III from Karnak by OmarElAtabany (CC BY-SA 4.0, Wikimedia Commons), converted and compressed for the web; see [`client/public/models/hq/CREDITS.md`](client/public/models/hq/CREDITS.md). The map, obelisk and badge are modelled in code.
 - **Fonts:** Bricolage Grotesque and Atkinson Hyperlegible Next (SIL Open Font License), self-hosted through Fontsource.
 - **GEM content:** the riddles, facts and zones were written from public sources listed in section 26 of the master document and in each stop's `sources` in `gem-riddles.json`. Stops marked `check` there still need confirming on a museum visit.
 - **Visual reference:** the Grand Egyptian Museum's own website (gem.eg). MuseQuest is not affiliated with the museum.
