@@ -4,7 +4,7 @@ import { Environment, Lightformer, Preload, useTexture } from '@react-three/drei
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import { Model, MODELS, preloadModels } from './Model';
-import { obeliskShaft, sealFace } from './surfaces';
+import { facadePanels, obeliskShaft, sealFace } from './surfaces';
 
 /**
  * "How a visit works" as a turntable: one object per scene, turning slowly on a plain
@@ -88,7 +88,20 @@ function useSoftShadow() {
 }
 
 /** One object on the stage. It turns slowly while it holds; its moves come from the hand-off. */
-function Slot({ index, show, children, turn = 0.35 }: { index: number; show: React.MutableRefObject<Show>; children: ReactNode; turn?: number }) {
+function Slot({
+  index,
+  show,
+  children,
+  turn = 0.35,
+  sway,
+}: {
+  index: number;
+  show: React.MutableRefObject<Show>;
+  children: ReactNode;
+  turn?: number;
+  /** For objects with a front (the building): rock gently either side of this yaw instead of spinning. */
+  sway?: { yaw: number; amount: number };
+}) {
   const g = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
@@ -155,7 +168,8 @@ function Slot({ index, show, children, turn = 0.35 }: { index: number; show: Rea
     g.current.position.set(x, y, 0);
     g.current.scale.set(k * sx, k * sy, k * sx);
     g.current.rotation.set(0, 0, tilt);
-    spin.current.rotation.set(0, yaw.current + extraYaw, 0);
+    const base = sway ? sway.yaw + Math.sin(clock.elapsedTime * 0.45) * sway.amount : yaw.current;
+    spin.current.rotation.set(0, base + extraYaw, 0);
     fade(spin.current, alpha);
     if (shadow.current) {
       // the shadow stays on the ground: it thins as the object leaves the floor
@@ -174,19 +188,102 @@ function Slot({ index, show, children, turn = 0.35 }: { index: number; show: Rea
   );
 }
 
-/** The gold pyramid over the museum's entrance. */
-function EntrancePyramid() {
+/**
+ * A miniature of the Grand Egyptian Museum: the long block with its sloping facade of
+ * triangular alabaster panels, the gold glass pyramid at the entrance, and the hanging
+ * obelisk on the plaza in front. Built in code, so it costs no download.
+ */
+function GemMiniature() {
+  const skin = useMemo(facadePanels, []);
+  // side profile (x forward, y up) of the block: the facade rises from the plaza to the roof
+  const FRONT = 0.75;
+  const TOP_Z = -0.3;
+  const HEIGHT = 1.15;
+  const LENGTH = 2.9;
+  const body = useMemo(() => {
+    const shape = new THREE.Shape();
+    shape.moveTo(FRONT, 0);
+    shape.lineTo(TOP_Z, HEIGHT);
+    shape.lineTo(-0.85, HEIGHT);
+    shape.lineTo(-0.85, 0);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: LENGTH, bevelEnabled: false });
+    geo.translate(0, 0, -LENGTH / 2);
+    geo.rotateY(-Math.PI / 2); // length along x, the facade facing the viewer (+z)
+    return geo;
+  }, []);
+  const facade = useMemo(() => {
+    const run = FRONT - TOP_Z;
+    const len = Math.hypot(run, HEIGHT);
+    const lean = Math.PI / 2 - Math.atan2(HEIGHT, run); // how far the facade leans back from vertical
+    const map = skin.map.clone();
+    // keep the panels equilateral: the texture tile is 4:1 and the facade is about 2.9 x 1.5
+    map.repeat.set(0.7, 1.45);
+    map.needsUpdate = true;
+    const emissive = skin.emissive.clone();
+    emissive.repeat.set(0.7, 1.45);
+    emissive.needsUpdate = true;
+    return { len, lean, mid: [(FRONT + TOP_Z) / 2, HEIGHT / 2] as const, map, emissive };
+  }, [skin]);
+  const tinyObelisk = useMemo(() => obeliskShaft(0.1, 0.068, 0.78), []);
+  const legs: [number, number][] = [
+    [-0.12, -0.12],
+    [0.12, -0.12],
+    [-0.12, 0.12],
+    [0.12, 0.12],
+  ];
   return (
-    <group position={[0, -1.62, 0]}>
-      <mesh position={[0, 1.45, 0]} rotation-y={Math.PI / 4}>
-        <coneGeometry args={[1.9, 2.9, 4, 1]} />
-        <meshStandardMaterial transparent color="#e2a948" metalness={0.9} roughness={0.25} flatShading />
+    <group position={[0, -1.62, -0.15]} scale={1.12}>
+      {/* the plaza */}
+      <mesh position={[0, 0.04, 0.45]}>
+        <boxGeometry args={[3.7, 0.08, 2.5]} />
+        <meshStandardMaterial transparent color="#efe4d4" roughness={0.85} />
       </mesh>
-      {/* the glass lattice: thin dark lines over each face */}
-      <mesh position={[0, 1.45, 0]} rotation-y={Math.PI / 4} scale={1.002}>
-        <coneGeometry args={[1.9, 2.9, 4, 6]} />
-        <meshBasicMaterial color="#5a3a12" wireframe transparent opacity={0.35} />
+      {/* the building block in pale stone */}
+      <mesh geometry={body} position={[0, 0.08, 0]}>
+        <meshStandardMaterial transparent color="#e6d8c4" roughness={0.8} />
       </mesh>
+      {/* the facade skin of triangular alabaster panels, a few lit from inside */}
+      <mesh position={[0, 0.08 + facade.mid[1], facade.mid[0] + 0.006]} rotation-x={-facade.lean}>
+        <planeGeometry args={[LENGTH, facade.len]} />
+        <meshStandardMaterial
+          transparent
+          map={facade.map}
+          emissiveMap={facade.emissive}
+          emissive="#ffffff"
+          emissiveIntensity={0.9}
+          roughness={0.45}
+        />
+      </mesh>
+      {/* the gold glass pyramid over the entrance, standing proud of the facade */}
+      <mesh position={[-0.35, 0.08 + 0.42, 0.55]} rotation-y={Math.PI / 4}>
+        <coneGeometry args={[0.62, 0.84, 4, 1]} />
+        <meshStandardMaterial transparent color="#f4c062" metalness={0.6} roughness={0.15} emissive="#c06a12" emissiveIntensity={0.55} flatShading />
+      </mesh>
+      <mesh position={[-0.35, 0.08 + 0.42, 0.55]} rotation-y={Math.PI / 4} scale={1.004}>
+        <coneGeometry args={[0.62, 0.84, 4, 5]} />
+        <meshBasicMaterial color="#6a4210" wireframe transparent opacity={0.45} />
+      </mesh>
+      {/* the hanging obelisk on its four legs in the plaza */}
+      <group position={[0.9, 0.08, 1.15]}>
+        {legs.map(([x, z]) => (
+          <mesh key={`${x}${z}`} position={[x, 0.12, z]}>
+            <cylinderGeometry args={[0.014, 0.014, 0.24, 6]} />
+            <meshStandardMaterial transparent color="#3b3430" metalness={0.8} roughness={0.35} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.245, 0]}>
+          <boxGeometry args={[0.3, 0.015, 0.3]} />
+          <meshStandardMaterial transparent color="#3b3430" metalness={0.8} roughness={0.35} />
+        </mesh>
+        <mesh geometry={tinyObelisk} position={[0, 0.25, 0]}>
+          <meshStandardMaterial transparent color="#c99482" roughness={0.6} />
+        </mesh>
+        <mesh position={[0, 0.25 + 0.78 + 0.035, 0]} rotation-y={Math.PI / 4}>
+          <coneGeometry args={[0.068 / Math.SQRT2 + 0.001, 0.07, 4, 1]} />
+          <meshStandardMaterial transparent color="#c99482" roughness={0.55} flatShading />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -313,8 +410,8 @@ function TrailScene({ progress, active }: { progress: MotionValue<number>; activ
       <directionalLight position={[-5, 3, -4]} intensity={0.9} color="#cfe0ff" />
       <Studio />
       <Director progress={progress} show={show} />
-      <Slot index={0} show={show} turn={0.3}>
-        <EntrancePyramid />
+      <Slot index={0} show={show} sway={{ yaw: -0.45, amount: 0.38 }}>
+        <GemMiniature />
       </Slot>
       <Suspense fallback={null}>
         <Slot index={1} show={show} turn={0.3}>

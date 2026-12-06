@@ -104,3 +104,55 @@ export function obeliskShaft(baseW: number, topW: number, height: number): THREE
   g.computeVertexNormals();
   return g;
 }
+
+/**
+ * The museum's facade skin for the miniature: rows of triangular alabaster panels with
+ * dark joints, a few lit from inside. Returns colour and emissive maps.
+ */
+export function facadePanels() {
+  const W = 1024;
+  const H = 256;
+  const [cc, cg] = canvas(W, H);
+  const [ec, eg] = canvas(W, H);
+  eg.fillStyle = '#000';
+  eg.fillRect(0, 0, W, H);
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const w = 48;
+  const h = 42;
+  const tones = ['#f3ebdf', '#e6d6c0', '#faf4ea', '#dccab2', '#efe2cf'];
+  for (let row = 0; row * h < H + h; row++) {
+    for (let col = -1; col * (w / 2) < W + w; col++) {
+      const up = (row + col) % 2 === 0;
+      const x = col * (w / 2);
+      const y = row * h;
+      const path = new Path2D();
+      if (up) {
+        path.moveTo(x, y + h);
+        path.lineTo(x + w / 2, y);
+        path.lineTo(x + w, y + h);
+      } else {
+        path.moveTo(x, y);
+        path.lineTo(x + w, y);
+        path.lineTo(x + w / 2, y + h);
+      }
+      path.closePath();
+      const lit = rnd() < 0.1;
+      cg.fillStyle = lit ? '#f6c77f' : tones[Math.floor(rnd() * tones.length)];
+      cg.fill(path);
+      cg.strokeStyle = '#6f5c48';
+      cg.lineWidth = 3;
+      cg.stroke(path);
+      if (lit) {
+        eg.fillStyle = '#d7862c';
+        eg.fill(path);
+      }
+    }
+  }
+  const map = tex(cc, true);
+  const emissive = tex(ec, true);
+  for (const t of [map, emissive]) {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  }
+  return { map, emissive };
+}
