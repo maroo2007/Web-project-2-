@@ -16,7 +16,7 @@ const fill = {
   ARCH: escape(mermaidBlock(read('README.md'))),
   // the report shows tables and relationships only; columns are in docs/ERD.md
   ERD: escape(mermaidBlock(read('docs/ERD.md')).replace(/ *\{\n[\s\S]*?\n\s*\}/g, '')),
-  TEAM: process.env.REPORT_TEAM ?? 'Marwan',
+  TEAM: process.env.REPORT_TEAM ?? 'Marwan, Sherif, Haneen, Salma',
   REPO: process.env.REPORT_REPO ?? 'https://github.com/maroo2007/Web-project-2-',
   SITE: process.env.REPORT_SITE ?? 'to be added after the first deploy',
   API: process.env.REPORT_API ?? 'to be added after the first deploy',

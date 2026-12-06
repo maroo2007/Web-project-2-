@@ -19,5 +19,10 @@
     "test": "npm test --workspace server && npm test --workspace client",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace client",
     "report": "node scripts/build-report.mjs"
+  },
+  "overrides": {
+    "engine.io-client": {
+      "ws": "8.23.1"
+    }
   }
 }

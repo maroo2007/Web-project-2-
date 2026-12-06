@@ -292,7 +292,6 @@
   <li><b>In-memory rate limits:</b> each server instance keeps its own rate-limit counters. That is right for one instance; with several, the counters would move to Postgres or Redis.</li>
   <li><b>Snapshot sockets:</b> a socket keeps the identity it connected with until its token expires or an admin changes the user. Changes that only touch a museum's data do not reconnect anyone.</li>
   <li><b>Database checks:</b> numeric ranges such as non-negative points are validated in the API (Zod) rather than with database CHECK constraints, which Prisma's schema language cannot express.</li>
-  <li><b>Prisma 7:</b> the Prisma CLI has a dependency advisory that is only fixed in Prisma 7. It affects the build-time CLI, never request handling. Moving to Prisma 7 is the next upgrade.</li>
   <li><b>Next steps:</b> Arabic-language trails (answer matching already accepts Arabic names), offline play for galleries with weak signal, and a QR check-in at each zone.</li>
 </ul>
 

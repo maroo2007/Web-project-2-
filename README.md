@@ -129,10 +129,10 @@ Install the Playwright browser once with `npx playwright install chromium`.
 
 | Member | Area |
 |---|---|
-| _name_ | Auth, security, admin |
-| _name_ | Gameplay |
-| _name_ | Curator content and media |
-| _name_ | Analytics, real time, jobs, DevOps |
+| Marwan | Auth, security, admin |
+| Sherif | Gameplay |
+| Haneen | Curator content and media |
+| Salma | Analytics, real time, jobs, DevOps |
 
 ## Credits
 
