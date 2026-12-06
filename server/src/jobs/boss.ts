@@ -18,8 +18,26 @@ export interface BossQueue extends JobQueue {
   stop(): Promise<void>;
 }
 
+/**
+ * pg-boss talks to Postgres through node-postgres, which reads the URL a little differently
+ * from Prisma: it treats sslmode=require as "verify the certificate chain", while Prisma and
+ * libpq treat it as "always encrypt". Managed poolers (Supabase, Neon) present chains that
+ * node-postgres can't verify without their CA file, so give both connections the libpq
+ * meaning, and drop Prisma's own `schema` parameter.
+ */
+export function pgConnection(url: string) {
+  const u = new URL(url);
+  const sslmode = u.searchParams.get('sslmode');
+  u.searchParams.delete('sslmode');
+  u.searchParams.delete('schema');
+  return {
+    connectionString: u.toString(),
+    ...(sslmode && sslmode !== 'disable' ? { ssl: { rejectUnauthorized: false } } : {}),
+  };
+}
+
 export async function startJobQueue(): Promise<BossQueue> {
-  const boss = new PgBoss({ connectionString: env.DATABASE_URL, schema: 'pgboss' });
+  const boss = new PgBoss({ ...pgConnection(env.DATABASE_URL), schema: 'pgboss' });
   let healthy = false;
   boss.on('error', (err) => logger.error({ err }, 'pg-boss error'));
 

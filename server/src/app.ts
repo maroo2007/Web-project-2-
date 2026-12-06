@@ -40,7 +40,8 @@ function loadOpenApi(): object | null {
 export function createApp(deps: Deps): Express {
   setDeps(deps);
   const app = express();
-  app.set('trust proxy', 1); // Render sits behind one proxy: correct client IPs for rate limiting
+  // the number of proxies in front of the app, so rate limits see each visitor's real IP
+  app.set('trust proxy', env.TRUST_PROXY);
   app.disable('x-powered-by');
 
   app.use(helmet());

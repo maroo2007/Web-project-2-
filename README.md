@@ -10,12 +10,12 @@ This is a university full-stack capstone project. The full plan is in [`MuseQues
 
 | Part | URL |
 |---|---|
-| Frontend (Vercel) | `https://<your-project>.vercel.app` (fill in after the first deploy) |
-| API (Render) | `https://<your-api>.onrender.com` |
-| Swagger UI | `https://<your-api>.onrender.com/api/docs` (enable with `SWAGGER_ENABLED=true`) |
-| Health check | `https://<your-api>.onrender.com/api/health` |
+| Frontend (Vercel) | https://musequest-app.vercel.app |
+| API (Render) | https://musequest-api.onrender.com |
+| Swagger UI | https://musequest-api.onrender.com/api/docs |
+| Health check | https://musequest-api.onrender.com/api/health |
 
-Deployment needs the team's own Neon, Render, Vercel and Cloudinary accounts; the steps are under [Deployment](#deployment).
+The free API instance sleeps when idle; the first request after a pause can take up to a minute while it wakes. The steps are under [Deployment](#deployment).
 
 ## Test credentials
 
@@ -37,7 +37,7 @@ flowchart LR
   B["Browser<br/>visitor, curator, admin"] -->|HTTPS| V["React SPA<br/>Vercel"]
   V -->|"REST /api/v1"| A["Express API<br/>Render"]
   V <-->|"Socket.IO (wss)"| A
-  A -->|"Prisma over TLS"| D[("PostgreSQL<br/>Neon<br/>app tables + pg-boss")]
+  A -->|"Prisma over TLS"| D[("PostgreSQL<br/>Supabase<br/>app tables + pg-boss")]
   A -->|"signed upload"| C["Cloudinary<br/>artifact, cover, badge images"]
   A --> J["pg-boss workers<br/>daily-report 07:00 Cairo<br/>report-generate"]
   J --> D
@@ -120,10 +120,12 @@ Install the Playwright browser once with `npx playwright install chromium`.
 
 ## Deployment
 
-1. **Database (Neon).** Create a project and copy the pooled connection string into `DATABASE_URL`.
-2. **API (Render).** Create a web service from this repository using `render.yaml`. Set `DATABASE_URL`, `JWT_ACCESS_SECRET`, `CORS_ORIGINS` (the Vercel URL), the three `CLOUDINARY_*` keys, the `SEED_*` passwords, and `NODE_ENV=production`. The build runs the Prisma migrations; run `npm run seed --workspace server` once from the Render shell. Health check path: `/api/health`.
-3. **Frontend (Vercel).** Import the repository with `client` as the root directory. Set `VITE_API_URL` and `VITE_SOCKET_URL` to the Render URL. `client/vercel.json` rewrites deep links to `index.html`.
-4. **CI/CD (GitHub Actions).** `ci.yml` runs on every pull request and push to `main`: install, typecheck, backend tests against a Postgres service, client tests, client build, `npm audit` and gitleaks. `deploy.yml` runs after CI passes on `main`: it calls the Render deploy hook (secret `RENDER_DEPLOY_HOOK_URL`) and waits for `/api/health` to return 200 (repository variable `API_URL`). Vercel deploys `main` through its Git integration. `keep-warm.yml` calls the health check every 10 minutes so the free Render instance does not sleep, and the client shows a "waking up the server" notice and retries if it does.
+The live setup is Vercel (client), Render (API) and a managed PostgreSQL database. Vercel forwards `/api/*` to Render (`client/vercel.json`), so the API and its refresh cookie are on the same site as the pages; the browser opens the Socket.IO connection to Render directly.
+
+1. **Database.** Any managed PostgreSQL 16+ works. This deployment uses Supabase: in the project, open **Connect**, copy the **Session pooler** URI (it works over IPv4, which Render needs), put the database password in it, and add `?sslmode=require&schema=musequest` at the end. The `schema` part keeps MuseQuest's tables in their own schema.
+2. **API (Render).** **New → Blueprint**, pick this repository, and Render reads `render.yaml`. It asks for four values: `DATABASE_URL` from step 1 and the three `CLOUDINARY_*` keys from the Cloudinary dashboard. Everything else is set in `render.yaml` or generated (`JWT_ACCESS_SECRET`, `REFRESH_TOKEN_PEPPER`). Each build runs the migrations and the idempotent seed, so the demo accounts above exist after the first deploy. Health check: `/api/health`.
+3. **Client (Vercel).** Import the repository with `client` as the root directory and set `VITE_SOCKET_URL=https://musequest-api.onrender.com`. Leave `VITE_API_URL` empty so requests go through the `/api` rewrite.
+4. **CI/CD (GitHub Actions).** `ci.yml` runs on every pull request and every push to `main`: install, migrations, typecheck, backend tests against a Postgres service, client tests, build, `npm audit` and gitleaks. When CI passes on `main`, Render deploys that commit (`autoDeployTrigger: checksPass`) and Vercel deploys the client; `deploy.yml` then waits for `/api/health` to answer 200. `keep-warm.yml` calls the health check every 10 minutes so the free Render instance stays awake, and the client shows a "waking up the server" notice and retries if it is asleep.
 
 ## Team
 

@@ -2,7 +2,7 @@
 
 Milestone 1 deliverable. Source: `MuseQuest Master Document.md` section 10 (written "MD 10" below) and the Prisma schema in `server/prisma/schema.prisma`.
 
-The database is PostgreSQL 16 on Neon, normalized to third normal form, with 17 application tables. pg-boss keeps its job tables in a separate `pgboss` schema in the same database; those are not part of this model and are not counted.
+The database is PostgreSQL 16 on Supabase, normalized to third normal form, with 17 application tables. pg-boss keeps its job tables in a separate `pgboss` schema in the same database; those are not part of this model and are not counted.
 
 Column names are snake_case in the database (Prisma maps them with `@map`). Types below are the PostgreSQL types the Prisma migration creates:
 

@@ -63,7 +63,7 @@ MuseQuest is a new, self-contained system with three deployed parts (MD 9):
 
 - a React single-page application on Vercel, served over HTTPS;
 - an Express API on Render, which also runs the Socket.IO server and the pg-boss job worker in the same process;
-- a PostgreSQL 16 database on Neon, which holds the 17 application tables and pg-boss's own `pgboss` schema.
+- a PostgreSQL 16 database on Supabase, which holds the 17 application tables and pg-boss's own `pgboss` schema.
 
 Images are stored on Cloudinary. GitHub Actions runs lint, type checks, tests and builds on every pull request and deploys on push to `main` (MD 16.2).
 
@@ -93,12 +93,12 @@ A curator who calls a route for a museum they are not assigned to gets 403 or 40
 
 - Clients: current desktop and mobile browsers, tested at widths of 1440, 768 and 375 pixels (MD 14).
 - Server: Node.js 20 with Express and TypeScript on Render (MD 8).
-- Database: PostgreSQL 16 on Neon, reached through Prisma over TLS (MD 8, MD 9).
+- Database: PostgreSQL 16 on Supabase, reached through Prisma over TLS (MD 8, MD 9).
 - Times are stored in UTC and shown in Africa/Cairo time (MD 11.1).
 
 ### 2.4 Constraints
 
-- The stack is fixed to tools named in the course PDF: React, Node.js/Express, PostgreSQL, Jest and Playwright, Vercel, Render, Neon, Cloudinary, GitHub Actions (MD 8).
+- The stack is fixed to tools named in the course PDF: React, Node.js/Express, PostgreSQL, Jest and Playwright, Vercel, Render, Supabase, Cloudinary, GitHub Actions (MD 8).
 - Every API route sits under `/api/v1`, except the health check at exactly `/api/health` (MD 11.1).
 - Database access goes through Prisma only. Aggregate SQL uses `Prisma.sql` tagged templates, never string concatenation (MD 13.3).
 - No starter templates, cloned repositories or pre-built admin dashboards. Libraries come from npm (MD 17, section 5).
@@ -111,7 +111,7 @@ A curator who calls a route for a museum they are not assigned to gets 403 or 40
 - Presence at the object is not technically enforced. The riddle and the next-zone clue send the visitor to a named zone, but nothing proves they are standing there. A visitor who already knows the answers can solve a trail from home. This is an accepted trade-off of dropping QR codes and is stated in the final report (MD 2, MD 19).
 - The GEM content marked "check" in MD 23 is accurate enough for launch, and one museum visit will confirm or replace those stops before the defense (MD 21).
 - Visitors have a phone with a browser and a data connection inside the museum.
-- Neon, Render, Vercel and Cloudinary stay available on the plans the team uses. On Render's free plan the service sleeps after inactivity (see NFR-21).
+- Supabase, Render, Vercel and Cloudinary stay available on the plans the team uses. On Render's free plan the service sleeps after inactivity (see NFR-21).
 - Seed accounts for the three roles are configured through environment variables and documented in the README (MD 10.7).
 
 ## 3. Functional requirements
@@ -414,7 +414,7 @@ All admin pages sit inside a dark band titled "MuseQuest platform" with three ta
 
 | ID | Requirement | Source |
 |---|---|---|
-| NFR-1 | All traffic uses HTTPS (Vercel, Render) and TLS to the database (Neon). | MD 13.3, MD 16.1 |
+| NFR-1 | All traffic uses HTTPS (Vercel, Render) and TLS to the database (Supabase). | MD 13.3, MD 16.1 |
 | NFR-2 | Passwords are hashed with bcrypt at cost 12. Refresh tokens are stored only as hashes. Secrets exist only in environment variables, and the server refuses to start if a required variable is missing (validated with Zod at startup). | MD 13.1, MD 13.5 |
 | NFR-3 | `helmet` sets security headers. CORS allows only origins listed in `CORS_ORIGINS`, never `*`, with credentials enabled. | MD 13.3 |
 | NFR-4 | Rate limits: 300 requests per 15 minutes per IP globally; 10 per 15 minutes per IP on login and register; 30 per 15 minutes per IP on refresh; 20 per minute per user on answers; 30 per hour per user on uploads. `trust proxy` is set to 1 so client IPs are correct behind Render's proxy. | MD 13.4 |
@@ -500,7 +500,7 @@ Used through its Node SDK from the server only, with `CLOUDINARY_CLOUD_NAME`, `C
 
 ### 5.5 PostgreSQL
 
-PostgreSQL 16 on Neon, reached with `DATABASE_URL` over TLS through Prisma. The application schema has 17 tables (see `docs/ERD.md`). pg-boss keeps its queue tables in a separate `pgboss` schema in the same database. Production and staging/CI use separate Neon branches (MD 10, MD 16.1).
+PostgreSQL 16 on Supabase, reached with `DATABASE_URL` over TLS through Prisma. The application schema has 17 tables (see `docs/ERD.md`). pg-boss keeps its queue tables in a separate `pgboss` schema in the same database. Production and staging/CI use separate Supabase branches (MD 10, MD 16.1).
 
 ### 5.6 Hosting and CI
 

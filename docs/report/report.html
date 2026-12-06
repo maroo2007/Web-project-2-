@@ -90,7 +90,7 @@
   <li><code>server</code>: one Node.js process on Render that runs the Express REST API, the Socket.IO server and the pg-boss job workers.</li>
   <li><code>shared</code>: the Zod schemas that both sides use, so a form and the endpoint behind it validate the same input with the same rules and messages.</li>
 </ul>
-<p>PostgreSQL on Neon holds both the application tables and the pg-boss queue. Images go to Cloudinary.</p>
+<p>Managed PostgreSQL on Supabase holds both the application tables and the pg-boss queue. Images go to Cloudinary.</p>
 <h3>Why these choices</h3>
 <table>
   <tr><th>Decision</th><th>Reason</th><th>What it costs</th></tr>
@@ -261,7 +261,7 @@
 
 <h2>9. Deployment and DevOps</h2>
 <ul>
-  <li><b>Hosting:</b> frontend on Vercel, API on Render, PostgreSQL on Neon and images on Cloudinary. All of them are served over HTTPS with managed TLS certificates.</li>
+  <li><b>Hosting:</b> frontend on Vercel, API on Render (behind a Vercel rewrite for <code>/api</code>), PostgreSQL on Supabase and images on Cloudinary. All of them are served over HTTPS with managed TLS certificates.</li>
   <li><b>CI (<code>ci.yml</code>):</b> runs on every pull request and every push to <code>main</code>. It installs from the lockfile, applies migrations, typechecks, runs both test suites, builds, audits dependencies, and scans the whole history for secrets with gitleaks.</li>
   <li><b>CD (<code>deploy.yml</code>):</b> after CI passes on <code>main</code>, it calls Render's deploy hook and waits until <code>/api/health</code> answers 200. Vercel deploys <code>main</code> through its Git integration.</li>
   <li><b>Health:</b> <code>/api/health</code> checks the database and the job worker, and reports version and uptime. Render uses it as its health check.</li>

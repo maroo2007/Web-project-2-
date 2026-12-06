@@ -1,5 +1,8 @@
 {
-  "rewrites": [{ "source": "/((?!api/|socket.io/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://musequest-api.onrender.com/api/:path*" },
+    { "source": "/((?!api/|socket.io/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

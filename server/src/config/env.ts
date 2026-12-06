@@ -18,6 +18,8 @@ const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
     PORT: z.coerce.number().int().min(1).max(65535).default(4000),
+    // proxies in front of the app: 1 on Render, 2 when Vercel forwards /api to Render
+    TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required').url('DATABASE_URL must be a postgres URL'),
     JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
     REFRESH_TOKEN_PEPPER: z.string().optional().default(''),
