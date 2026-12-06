@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, MapPin, QrCode, Puzzle, KeyRound, ArrowRight } from 'lucide-react';
+import { ChevronDown, MapPin, ArrowRight } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { homeFor, useAuth } from '../auth/AuthContext.jsx';
 import { Wordmark, ScarabMark } from '../components/Logo.jsx';
@@ -43,13 +43,13 @@ export default function Landing() {
   const [sceneReady, setSceneReady] = useState(!webgl);
   const museums = useQuery({ queryKey: ['museums', 'landing'], queryFn: () => api.get('/museums', { pageSize: 6 }) });
   const [timedOut, setTimedOut] = useState(false);
-  // The scene and the type gate the reveal; live data fills in behind it. Never wait more than 4 s.
+  // The scene and the type gate the reveal; live data fills in behind it. Never wait more than 8 s.
   const loaded = (fontsReady && sceneReady) || timedOut;
   const [loaderGone, setLoaderGone] = useState(false);
 
   useEffect(() => {
     document.fonts?.ready.then(() => setFontsReady(true)) ?? setFontsReady(true);
-    const id = setTimeout(() => setTimedOut(true), 4000);
+    const id = setTimeout(() => setTimedOut(true), 8000);
     return () => clearTimeout(id);
   }, []);
   // Deep links such as /#live land on their section once the page has rendered.
@@ -64,10 +64,20 @@ export default function Landing() {
     return () => clearTimeout(id);
   }, [loaded, reducedMotion]);
 
+  // The islands rise and the camera drops in once the models are ready and the loader is gone.
+  useEffect(() => {
+    if (loaderGone && sceneReady) journey.current.go = true;
+  }, [loaderGone, sceneReady, journey]);
+
+  // Each section's copy plays its entrance the first time the journey reaches it.
+  const [seen, setSeen] = useState(0);
+  useEffect(() => setSeen((s) => Math.max(s, active)), [active]);
+  const reveal = (i) => (loaded && i <= seen ? 'is-in' : '');
+
   const startHref = user ? homeFor(user) : '/register';
 
   return (
-    <div className={`landing ${loaded ? 'is-loaded' : ''}`}>
+    <div className={`landing ${loaded ? 'is-loaded' : ''}`} data-active={active}>
       {!loaderGone && <Loader steps={[true, fontsReady, sceneReady]} done={loaded} />}
       {webgl ? (
         <Suspense fallback={null}>
@@ -100,9 +110,17 @@ export default function Landing() {
       <SectionDots sections={SECTIONS} active={active} />
 
       <main id="main" className="journey">
-        <section id="begin" className="journey-section section-hero" aria-labelledby="hero-title">
+        <section id="begin" className={`journey-section section-hero ${reveal(0)}`} aria-labelledby="hero-title">
           <div className="hero-copy">
-            <h1 id="hero-title">Every artifact holds a secret.</h1>
+            <h1 id="hero-title" aria-label="Every artifact holds a secret.">
+              {'Every artifact holds a secret.'.split(' ').map((w, i) => (
+                <span key={w} aria-hidden="true">
+                  <span className="word" style={{ '--i': i }}>
+                    {w}
+                  </span>{' '}
+                </span>
+              ))}
+            </h1>
             <p className="lede">
               MuseQuest turns a museum visit into a trail of riddles. Scan the code beside an artifact, solve what it asks, and the next one opens.
             </p>
@@ -110,7 +128,7 @@ export default function Landing() {
               <Link to={startHref} className="btn btn-primary">
                 Start your quest <ArrowRight aria-hidden="true" />
               </Link>
-              <Link to="/museums" className="btn btn-ghost">
+              <Link to="/museums" className="text-link">
                 Browse museums
               </Link>
             </div>
@@ -121,33 +139,30 @@ export default function Landing() {
           </a>
         </section>
 
-        <section id="how" className="journey-section section-how" aria-labelledby="how-title">
+        <section id="how" className={`journey-section section-how ${reveal(1)}`} aria-labelledby="how-title">
           <h2 id="how-title">Scan. Solve. Discover.</h2>
           <ol className="how-steps">
             <li>
-              <QrCode aria-hidden="true" />
               <h3>Scan the code</h3>
               <p>Every artifact on the trail has a small code beside it. Point your phone at it, or type the code if you have no camera.</p>
             </li>
             <li>
-              <Puzzle aria-hidden="true" />
               <h3>Solve its riddle</h3>
               <p>The riddle is about the object in front of you, so the answer is in what you see. A hint costs you a bonus.</p>
             </li>
             <li>
-              <KeyRound aria-hidden="true" />
               <h3>Unlock the next</h3>
               <p>A correct answer reveals where to go next. Finish the trail to earn its badge and your certificate.</p>
             </li>
           </ol>
           <figure className="riddle-sample">
-            <figcaption>A riddle from the Nile Valley Museum trail</figcaption>
             <p className="riddle-q">“Ramesses II belonged to which dynasty?”</p>
             <p className="riddle-a">18th · 19th · 20th · 26th</p>
+            <figcaption>From the Nile Valley Museum trail</figcaption>
           </figure>
         </section>
 
-        <section id="live" className="journey-section section-live" aria-labelledby="live-title">
+        <section id="live" className={`journey-section section-live ${reveal(2)}`} aria-labelledby="live-title">
           <div className="live-copy">
             <h2 id="live-title">The leaderboard is live.</h2>
             <p>Scores change the moment anyone, in any museum on MuseQuest, solves a riddle. No refresh needed.</p>
@@ -155,7 +170,7 @@ export default function Landing() {
           <Leaderboard />
         </section>
 
-        <section id="museums" className="journey-section section-museums" aria-labelledby="museums-title">
+        <section id="museums" className={`journey-section section-museums ${reveal(3)}`} aria-labelledby="museums-title">
           <h2 id="museums-title">One platform, many museums.</h2>
           <p className="section-sub">Each museum writes its own trails. These three are demo museums with real history in their riddles.</p>
           {museums.data && (
@@ -175,7 +190,7 @@ export default function Landing() {
           {museums.isError && <p className="muted">Museums did not load. Refresh to try again.</p>}
         </section>
 
-        <section id="curators" className="journey-section section-curators" aria-labelledby="curators-title">
+        <section id="curators" className={`journey-section section-curators ${reveal(4)}`} aria-labelledby="curators-title">
           <div className="curators-copy">
             <h2 id="curators-title">Built for the people who run the galleries.</h2>
             <ul className="curator-points">
@@ -190,7 +205,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="start" className="journey-section section-start" aria-labelledby="start-title">
+        <section id="start" className={`journey-section section-start ${reveal(5)}`} aria-labelledby="start-title">
           <div className="portal-copy">
             <h2 id="start-title">Your quest starts at the first artifact.</h2>
             <Link to={startHref} className="btn btn-dark">
@@ -200,6 +215,10 @@ export default function Landing() {
           <footer className="landing-footer">
             <p>
               MuseQuest is a Web Engineering capstone by Marwan, Sherif, Haneen and Salma. Museums, visitors and scores shown here are demo data.
+            </p>
+            <p className="credits">
+              3D models from Poly Pizza: astronaut, palm and rocks by Quaternius (CC0); Anubis statue by Zach Miller; pyramids, camel by Poly by Google;
+              step pyramid by Jarlan Perez; floating city by Mikael Ganehag Brorsson; floating islands by J-Toastie; lotus by Nadja Haldimann (CC-BY 3.0).
             </p>
           </footer>
         </section>

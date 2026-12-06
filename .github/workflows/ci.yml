@@ -1,0 +1,50 @@
+name: CI
+
+# Continuous integration on every pull request and every push to main.
+# Continuous deployment: Vercel's Git integration builds and deploys main to
+# production on every push; the smoke job then verifies the live health check.
+# Protect main on GitHub (require the "Test and build" check) so only green
+# pull requests can be merged and deployed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: API integration tests (in-memory Postgres)
+        run: npm test --workspace server
+      - name: Front-end component tests
+        run: npm test --workspace client
+      - name: Production build
+        run: npm run build
+      - name: Dependency audit (see docs/report for the one accepted transitive advisory)
+        run: npm audit --omit=dev --audit-level=critical
+
+  smoke:
+    name: Production health check
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait for the Vercel deployment, then check /api/health
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o body.json -w '%{http_code}' https://musequest.vercel.app/api/health || true)
+            if [ "$code" = "200" ] && grep -q '"database":"up"' body.json; then cat body.json; exit 0; fi
+            sleep 20
+          done
+          echo "Health check failed"; cat body.json; exit 1
