@@ -14,7 +14,7 @@ services:
     # The seed is idempotent: it adds the demo museums, trails and accounts once and leaves later data alone.
     buildCommand: >-
       npm ci --include=dev &&
-      npx prisma migrate deploy --schema server/prisma/schema.prisma &&
+      npm run prisma:deploy --workspace server &&
       npm run seed --workspace server &&
       npm run build --workspace server
     startCommand: npm run start --workspace server
