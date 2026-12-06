@@ -1,2117 +1,115 @@
 openapi: 3.1.0
 info:
   title: MuseQuest API
-  version: 1.0.0
-  summary: REST API of MuseQuest, a gamified museum engagement and analytics platform.
+  version: 2.0.0
+  summary: Read the riddle. Find the statue. Discover the museum.
   description: |
-    MuseQuest turns a museum visit into a trail of riddles. Visitors scan the code beside an
-    artifact, solve its riddle and unlock the next step. Curators author quests and read
-    analytics. Super admins run the platform.
+    REST API for MuseQuest (master document section 11). Every endpoint lives under `/api/v1`
+    except the health check at `/api/health`.
 
-    **Base path.** Every endpoint is mounted under `/api/v1`. The health check is also served
-    at `/api/health` (no version prefix) for uptime monitoring.
+    **Auth.** `Authorization: Bearer <accessToken>` (JWT HS256, 15 minutes). The refresh token is only
+    ever an httpOnly cookie `mq_refresh` (Path `/api/v1/auth`, 7 days; `Secure; SameSite=None` in
+    production, `SameSite=Lax` in development). Refresh rotates the token; reusing an old one revokes
+    the whole family. Refresh and logout also check the `Origin` header against the CORS allowlist.
 
-    **Authentication.** `POST /auth/login` and `POST /auth/register` set three cookies:
+    **Errors.** Every error is `{ "error": { "code", "message", "details?" } }`.
+    Status codes: 200, 201, 202, 204, 400 validation, 401 not signed in / token expired,
+    403 wrong role, other museum or locked step, 404, 409 conflict, 413 file too large,
+    415 unsupported file type, 429 rate limited, 500, 503 health failing.
 
-    | Cookie | Flags | Path | Lifetime | Purpose |
-    |---|---|---|---|---|
-    | `mq_access` | HttpOnly, SameSite=Strict, Secure in production | `/api` | 15 minutes | HS256 JWT access token (`sub`, `role`, `name`) |
-    | `mq_refresh` | HttpOnly, SameSite=Strict, Secure in production | `/api/v1/auth` | 7 days | Opaque refresh token, stored hashed (SHA-256), rotated on every use |
-    | `mq_session` | SameSite=Strict (readable by JavaScript, no secret) | `/` | 7 days | Hint that a session exists, so the client only attempts a silent refresh when useful |
+    **Pagination.** `page` (from 1) and `pageSize` (default 20, max 50); responses are
+    `{ data: [...], meta: { page, pageSize, total, totalPages } }`.
+    **Sorting.** `sort=field` or `sort=-field` from an allowlist per endpoint.
 
-    API clients may send the access token as `Authorization: Bearer <jwt>` instead of the
-    cookie. Reusing an already-rotated refresh token revokes its whole token family.
+    **Dates.** ISO 8601 UTC timestamps. Date-only values (`from`, `to`, `rangeFrom`, `rangeTo`,
+    chart dates) are `YYYY-MM-DD` Cairo calendar days.
 
-    **Roles.** `visitor`, `curator`, `super_admin`. Roles are enforced on the server by
-    `authorize(...)`. Curators may only manage museums they are assigned to through
-    `museum_staff` (`museumAccess` / `assertMuseumAccess`); super admins may manage every museum.
+    **Real time (Socket.IO, path `/socket.io`).** Connect with `auth: { token }` (omit for anonymous).
+    A bad or expired token is rejected with `connect_error` message `UNAUTHORIZED` (refresh and reconnect).
+    Emit `rooms:join` with an array of room names and an ack `({ joined, denied })`; `rooms:leave` likewise.
+    Rooms: `leaderboard:global` and `leaderboard:museum:<museumId>` (anyone), `museum:<museumId>:staff`
+    (curators of that museum, super admins), `user:<userId>` (that user, joined automatically), `admin`
+    (super admins). Events (every payload carries an `id` for de-duplication):
+    `leaderboard:update { scope: 'global'|'museum', museumId?, entries: LeaderboardEntry[] }`,
+    `activity:new { museumId, item: FeedItem }`,
+    `notification { kind: 'BADGE_EARNED'|'QUEST_COMPLETED'|'REPORT_READY'|'REPORT_FAILED', title, message, link? }`,
+    `report:ready` / `report:failed { reportId, museumId, from, to }`, `job:update { id, queue, state }`.
 
-    **Errors.** Every error uses one JSON shape, `{ "error": { "code", "message", "details"? } }`.
-    Validation failures return `400 BAD_REQUEST` with `details.fields` mapping each field
-    path to its first message. Database constraint violations are translated:
-    unique (`23505`) and foreign key (`23503`) violations become `409 CONFLICT`, check
-    violations (`23514`) and malformed values (`22P02`) become `400 BAD_REQUEST`.
-
-    **Rate limits.** Fixed-window counters stored in Postgres, shared by every serverless
-    instance. All `/api/v1` routes except `/health`: 120 requests per 60 s per user (or per IP
-    when anonymous). `register`, `login`, `refresh`: 10 per 60 s per IP. Answer submission:
-    30 per 60 s per user. Responses carry `RateLimit-Limit` and `RateLimit-Remaining`; a `429`
-    also carries `Retry-After`. The limits are configurable through `RATE_LIMIT_*` variables.
-
-    **CORS and CSRF.** Only configured origins may call the API with credentials. A
-    state-changing request (not GET/HEAD/OPTIONS) whose `Origin` header is neither the API
-    host nor an allowed origin is rejected with `403 CSRF`.
-
-    **Input sanitising.** Every string in a JSON body (except `password`) is stripped of HTML
-    before validation. Unknown body fields are dropped by the zod schemas.
-  contact:
-    name: MuseQuest team (Marwan, Sherif, Haneen, Salma)
+    **Rate limits.** Global 300 / 15 min per IP; login and register 10 / 15 min per IP; refresh 30 / 15 min
+    per IP; answers 20 / min per user; uploads 30 / hour per user.
 servers:
-  - url: https://musequest.vercel.app/api/v1
-    description: Production (Vercel)
-  - url: http://localhost:4000/api/v1
+  - url: http://localhost:4000
     description: Local development
+  - url: https://musequest-api.onrender.com
+    description: Production (Render)
 tags:
-  - name: Auth
-    description: Registration, sign-in, token refresh, sign-out and the current session.
-  - name: Museums
-    description: Public museum catalogue, museum administration and staff assignment.
-  - name: Users
-    description: User administration (super admin only).
-  - name: Artifacts
-    description: Artifact management and cloud image upload (curator, super admin).
-  - name: Quests
-    description: Quest and challenge authoring (curator, super admin).
-  - name: Play
-    description: The visitor game. Answers never leave the server; scoring happens here.
-  - name: Leaderboard
-    description: Public leaderboard, refreshed live over Supabase Realtime.
-  - name: Dashboard
-    description: Analytics for curators and the platform overview for super admins.
-  - name: Reports
-    description: Background report generation (HTTP 202 + job queue).
-  - name: Notifications
-    description: In-app notifications for the signed-in user.
-  - name: Jobs
-    description: Scheduled worker called by Vercel Cron.
   - name: Health
-    description: Liveness and database connectivity check.
-
-security:
-  - cookieAuth: []
-  - bearerAuth: []
-
-paths:
-  /health:
-    servers:
-      - url: https://musequest.vercel.app/api/v1
-      - url: https://musequest.vercel.app/api
-        description: Unversioned alias (GET /api/health)
-      - url: http://localhost:4000/api/v1
-      - url: http://localhost:4000/api
-        description: Unversioned alias (GET /api/health)
-    get:
-      tags: [Health]
-      operationId: getHealth
-      summary: Health check
-      description: |
-        **Role:** public. Runs `SELECT 1` against the database. Not rate limited. Used by
-        the CI smoke test after each production deployment.
-      security: []
-      responses:
-        '200':
-          description: API and database are up.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HealthOk'
-        '503':
-          description: The database did not answer.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/HealthDegraded'
-
-  # ---------------------------------------------------------------- Auth
-  /auth/register:
-    post:
-      tags: [Auth]
-      operationId: register
-      summary: Create a visitor account
-      description: |
-        **Role:** public. Self-registration always creates a `visitor`. The password is
-        hashed with bcrypt (cost 12). On success the session cookies are set.
-        Rate limited to 10 requests per 60 s per IP.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, displayName, password]
-              properties:
-                email:
-                  $ref: '#/components/schemas/Email'
-                displayName:
-                  $ref: '#/components/schemas/DisplayName'
-                password:
-                  $ref: '#/components/schemas/Password'
-      responses:
-        '201':
-          description: Account created and signed in.
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/SessionCookies'
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [user]
-                properties:
-                  user:
-                    $ref: '#/components/schemas/PublicUser'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          description: An account with this email already exists.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /auth/login:
-    post:
-      tags: [Auth]
-      operationId: login
-      summary: Sign in
-      description: |
-        **Role:** public. The same `401` message is returned for an unknown email and a wrong
-        password, so accounts cannot be enumerated. A deactivated account gets a `401` with
-        its own message. Updates `last_login_at`. Rate limited to 10 requests per 60 s per IP.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, password]
-              properties:
-                email:
-                  $ref: '#/components/schemas/Email'
-                password:
-                  type: string
-                  minLength: 1
-                  maxLength: 72
-      responses:
-        '200':
-          description: Signed in.
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/SessionCookies'
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [user]
-                properties:
-                  user:
-                    $ref: '#/components/schemas/PublicUser'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /auth/refresh:
-    post:
-      tags: [Auth]
-      operationId: refresh
-      summary: Rotate the refresh token and issue a new access token
-      description: |
-        **Role:** public (requires the `mq_refresh` cookie). Each refresh token works once.
-        Presenting an already-used token revokes the whole token family and answers `401`.
-        On any failure the session cookies are cleared. Rate limited to 10 requests per 60 s per IP.
-      security:
-        - refreshCookie: []
-      responses:
-        '200':
-          description: New `mq_access` and `mq_refresh` cookies set.
-          headers:
-            Set-Cookie:
-              $ref: '#/components/headers/SessionCookies'
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [ok]
-                properties:
-                  ok:
-                    type: boolean
-                    const: true
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /auth/logout:
-    post:
-      tags: [Auth]
-      operationId: logout
-      summary: Sign out
-      description: |
-        **Role:** public. Revokes the refresh-token family of the presented `mq_refresh`
-        cookie (if any) and clears all session cookies. Always answers `204`.
-      security: []
-      responses:
-        '204':
-          description: Signed out; cookies cleared.
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /auth/me:
-    get:
-      tags: [Auth]
-      operationId: getMe
-      summary: Current session
-      description: |
-        **Role:** public / any signed-in user. With no session at all the answer is
-        `200 { "user": null }`. With a refresh cookie but a missing or expired access token the
-        answer is `401`, which tells the client to call `/auth/refresh`. For curators the
-        response lists the museums they are assigned to; for other roles `museums` is empty.
-      security:
-        - {}
-        - cookieAuth: []
-        - bearerAuth: []
-      responses:
-        '200':
-          description: The signed-in user, or `null` for an anonymous visitor.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [user]
-                properties:
-                  user:
-                    oneOf:
-                      - type: 'null'
-                      - $ref: '#/components/schemas/SessionUser'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Museums
-  /museums:
-    get:
-      tags: [Museums]
-      operationId: listMuseums
-      summary: Public museum catalogue
-      description: |
-        **Role:** public. Paginated, ordered by name. Text search matches name or city
-        (case-insensitive). Inactive museums are hidden unless `includeInactive=true` **and**
-        the caller is a `super_admin`.
-      security:
-        - {}
-        - cookieAuth: []
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - name: q
-          in: query
-          description: Matches museum name or city (ILIKE).
-          schema:
-            type: string
-            maxLength: 80
-        - name: country
-          in: query
-          schema:
-            type: string
-            maxLength: 80
-        - name: city
-          in: query
-          schema:
-            type: string
-            maxLength: 80
-        - name: includeInactive
-          in: query
-          description: Only honoured for super admins.
-          schema:
-            type: string
-            enum: ['true', 'false']
-      responses:
-        '200':
-          description: One page of museums.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data, pagination]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/MuseumWithCounts'
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Museums]
-      operationId: createMuseum
-      summary: Create a museum
-      description: '**Role:** super_admin.'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MuseumInput'
-      responses:
-        '201':
-          description: Museum created.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [museum]
-                properties:
-                  museum:
-                    $ref: '#/components/schemas/Museum'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /museums/{idOrSlug}:
-    get:
-      tags: [Museums]
-      operationId: getMuseumBySlug
-      summary: Museum page with its published quests
-      description: |
-        **Role:** public. The path segment is the museum **slug**. Only active museums are
-        returned; only published quests are listed, each with its number of steps.
-      security: []
-      parameters:
-        - name: idOrSlug
-          in: path
-          required: true
-          description: Museum slug.
-          schema:
-            type: string
-            pattern: '^[a-z0-9-]{3,40}$'
-          example: nile-valley
-      responses:
-        '200':
-          description: The museum and its published quests.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [museum, quests]
-                properties:
-                  museum:
-                    $ref: '#/components/schemas/Museum'
-                  quests:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/PublicQuest'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    patch:
-      tags: [Museums]
-      operationId: updateMuseum
-      summary: Update a museum
-      description: |
-        **Role:** super_admin. The path segment is the numeric museum **id**. Partial update:
-        only the fields sent are changed, defaults are not applied. An empty body answers
-        `400 Nothing to update.`
-      parameters:
-        - name: idOrSlug
-          in: path
-          required: true
-          description: Numeric museum id.
-          schema:
-            type: integer
-            minimum: 1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MuseumPatch'
-      responses:
-        '200':
-          description: Updated museum.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [museum]
-                properties:
-                  museum:
-                    $ref: '#/components/schemas/Museum'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    delete:
-      tags: [Museums]
-      operationId: deleteMuseum
-      summary: Delete a museum
-      description: |
-        **Role:** super_admin. The path segment is the numeric museum **id**. Cascades to the
-        museum's artifacts, quests, challenges, progress, scans, reports and staff links.
-      parameters:
-        - name: idOrSlug
-          in: path
-          required: true
-          description: Numeric museum id.
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '204':
-          description: Deleted.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /museums/{museumId}/staff:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-    get:
-      tags: [Museums]
-      operationId: listMuseumStaff
-      summary: List curators assigned to a museum
-      description: '**Role:** super_admin. Ordered by display name.'
-      responses:
-        '200':
-          description: Staff list.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/StaffMember'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Museums]
-      operationId: assignMuseumStaff
-      summary: Assign a curator to a museum
-      description: |
-        **Role:** super_admin. Only users with role `curator` can be assigned (`400`
-        otherwise). Assigning someone already on the staff is a no-op. An unknown museum id
-        violates a foreign key and answers `409`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [userId]
-              properties:
-                userId:
-                  type: integer
-                  minimum: 1
-      responses:
-        '201':
-          description: Assigned.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Ok'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /museums/{museumId}/staff/{userId}:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-      - name: userId
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 1
-    delete:
-      tags: [Museums]
-      operationId: removeMuseumStaff
-      summary: Remove a curator from a museum
-      description: '**Role:** super_admin. Idempotent: answers `204` even if the link did not exist.'
-      responses:
-        '204':
-          description: Removed.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Users
-  /users:
-    get:
-      tags: [Users]
-      operationId: listUsers
-      summary: List and filter users
-      description: |
-        **Role:** super_admin. Server-side pagination. Text search matches email or display
-        name. Each user lists the museums they curate.
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - name: q
-          in: query
-          schema:
-            type: string
-            maxLength: 80
-        - name: role
-          in: query
-          schema:
-            $ref: '#/components/schemas/Role'
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [active, inactive]
-        - name: sort
-          in: query
-          description: '`newest` = created_at DESC, `name` = display_name ASC, `last_login` = last_login_at DESC NULLS LAST.'
-          schema:
-            type: string
-            enum: [newest, name, last_login]
-            default: newest
-      responses:
-        '200':
-          description: One page of users.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data, pagination]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AdminUser'
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Users]
-      operationId: createUser
-      summary: Create an account with any role (staff accounts)
-      description: |
-        **Role:** super_admin. Curators cannot self-register; a super admin creates them here.
-        `museumIds` is applied only when `role` is `curator`. Runs in one transaction. A
-        duplicate email answers `409` (unique constraint); an unknown museum id answers `409`
-        (foreign key).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, displayName, password, role]
-              properties:
-                email:
-                  type: string
-                  format: email
-                  description: Trimmed and lower-cased.
-                displayName:
-                  $ref: '#/components/schemas/DisplayName'
-                password:
-                  $ref: '#/components/schemas/Password'
-                role:
-                  $ref: '#/components/schemas/Role'
-                museumIds:
-                  type: array
-                  maxItems: 20
-                  default: []
-                  items:
-                    type: integer
-                    minimum: 1
-      responses:
-        '201':
-          description: Account created.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [user]
-                properties:
-                  user:
-                    $ref: '#/components/schemas/AdminUser'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /users/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    patch:
-      tags: [Users]
-      operationId: updateUser
-      summary: Change a user's role or active status
-      description: |
-        **Role:** super_admin. At least one field is required (`400 Nothing to update.`).
-        A super admin cannot demote or deactivate their own account (`400`). If the resulting
-        role is not `curator`, the user's museum assignments are removed. Every change revokes
-        all of the user's refresh tokens, ending their sessions. The response `museums` array
-        is always empty.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                role:
-                  $ref: '#/components/schemas/Role'
-                isActive:
-                  type: boolean
-      responses:
-        '200':
-          description: Updated user.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [user]
-                properties:
-                  user:
-                    $ref: '#/components/schemas/AdminUser'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Artifacts
-  /museums/{museumId}/artifacts:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-    get:
-      tags: [Artifacts]
-      operationId: listArtifacts
-      summary: List a museum's artifacts
-      description: |
-        **Role:** curator (assigned to this museum) or super_admin. Server-side pagination,
-        search on name or code, exact filters on gallery and era. `facets` lists the distinct
-        non-empty galleries and eras of the whole museum for filter drop-downs. Each artifact
-        carries its all-time scan count.
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - name: q
-          in: query
-          schema:
-            type: string
-            maxLength: 80
-        - name: gallery
-          in: query
-          schema:
-            type: string
-            maxLength: 80
-        - name: era
-          in: query
-          schema:
-            type: string
-            maxLength: 80
-        - name: sort
-          in: query
-          description: '`scans` sorts by scan count descending, then code.'
-          schema:
-            type: string
-            enum: [code, name, scans]
-            default: code
-      responses:
-        '200':
-          description: One page of artifacts with facets.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data, pagination, facets]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Artifact'
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-                  facets:
-                    type: object
-                    required: [galleries, eras]
-                    properties:
-                      galleries:
-                        type: array
-                        items:
-                          type: string
-                      eras:
-                        type: array
-                        items:
-                          type: string
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Artifacts]
-      operationId: createArtifact
-      summary: Add an artifact to a museum
-      description: |
-        **Role:** curator (assigned to this museum) or super_admin. Artifact codes are unique
-        across the whole platform (`409` on a duplicate).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ArtifactInput'
-      responses:
-        '201':
-          description: Artifact created.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [artifact]
-                properties:
-                  artifact:
-                    $ref: '#/components/schemas/Artifact'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /artifacts/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    patch:
-      tags: [Artifacts]
-      operationId: updateArtifact
-      summary: Update an artifact
-      description: |
-        **Role:** curator (on the artifact's museum staff) or super_admin. Partial update; an
-        empty body answers `400 Nothing to update.` Sets `updated_at`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ArtifactPatch'
-      responses:
-        '200':
-          description: Updated artifact.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [artifact]
-                properties:
-                  artifact:
-                    $ref: '#/components/schemas/Artifact'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    delete:
-      tags: [Artifacts]
-      operationId: deleteArtifact
-      summary: Delete an artifact
-      description: |
-        **Role:** curator (on the artifact's museum staff) or super_admin. Cascades to the
-        challenges about this artifact and its scan events.
-      responses:
-        '204':
-          description: Deleted.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /artifacts/{id}/image:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [Artifacts]
-      operationId: uploadArtifactImage
-      summary: Upload or replace an artifact photo (cloud upload)
-      description: |
-        **Role:** curator (on the artifact's museum staff) or super_admin. Multipart upload
-        with one file in the `image` field, at most 4 MB. The real file signature is checked:
-        only JPEG, PNG and WebP are accepted. In production the file is stored in Vercel Blob
-        (public CDN URL) under `museums/<museumId>/artifacts/<artifactId>-<random>.<ext>`;
-        without a Blob token (local development, tests) it is written to `server/uploads` and
-        served from `/uploads/...`.
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema:
-              type: object
-              required: [image]
-              properties:
-                image:
-                  type: string
-                  contentMediaType: application/octet-stream
-                  description: JPEG, PNG or WebP, maximum 4 MB.
-            encoding:
-              image:
-                contentType: image/jpeg, image/png, image/webp
-      responses:
-        '201':
-          description: Image stored; `imageUrl` updated.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [artifact]
-                properties:
-                  artifact:
-                    $ref: '#/components/schemas/Artifact'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '413':
-          $ref: '#/components/responses/PayloadTooLarge'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Quests
-  /museums/{museumId}/quests:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-    get:
-      tags: [Quests]
-      operationId: listMuseumQuests
-      summary: List a museum's quests (drafts included)
-      description: '**Role:** curator (assigned to this museum) or super_admin. Ordered by id; each quest carries its step count.'
-      responses:
-        '200':
-          description: All quests of the museum.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Quest'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Quests]
-      operationId: createQuest
-      summary: Create a quest
-      description: '**Role:** curator (assigned to this museum) or super_admin.'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/QuestInput'
-      responses:
-        '201':
-          description: Quest created.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [quest]
-                properties:
-                  quest:
-                    $ref: '#/components/schemas/Quest'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /quests/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    patch:
-      tags: [Quests]
-      operationId: updateQuest
-      summary: Update or publish a quest
-      description: |
-        **Role:** curator (on the quest's museum staff) or super_admin. Partial update; an
-        empty body answers `400 Nothing to update.` Publishing is `{ "isPublished": true }`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/QuestPatch'
-      responses:
-        '200':
-          description: Updated quest.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [quest]
-                properties:
-                  quest:
-                    $ref: '#/components/schemas/Quest'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    delete:
-      tags: [Quests]
-      operationId: deleteQuest
-      summary: Delete a quest and all its steps
-      description: '**Role:** curator (on the quest''s museum staff) or super_admin. Cascades to challenges, answers, prerequisites and visitor progress.'
-      responses:
-        '204':
-          description: Deleted.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /quests/{id}/challenges:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [Quests]
-      operationId: listQuestChallenges
-      summary: Authoring view of a quest's steps, including answers
-      description: |
-        **Role:** curator (on the quest's museum staff) or super_admin. This is the only
-        endpoint that returns answers and which one is correct; it is never available to
-        visitors. Steps are ordered by position.
-      responses:
-        '200':
-          description: The quest and its steps.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [quest, data]
-                properties:
-                  quest:
-                    $ref: '#/components/schemas/Quest'
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/AuthoringChallenge'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Quests]
-      operationId: createChallenge
-      summary: Add a step (challenge) to a quest
-      description: |
-        **Role:** curator (on the quest's museum staff) or super_admin. Runs in one
-        transaction. The artifact must belong to the quest's museum and every `requires` id
-        must be a step of the same quest (`400` otherwise). Positions are unique per quest
-        (`409` on a duplicate).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChallengeInput'
-      responses:
-        '201':
-          description: Step created.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [challenge]
-                properties:
-                  challenge:
-                    $ref: '#/components/schemas/IdOnly'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /challenges/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    put:
-      tags: [Quests]
-      operationId: replaceChallenge
-      summary: Replace a step
-      description: |
-        **Role:** curator (on the quest's museum staff) or super_admin. Full replacement with
-        the same body as creation; answers and prerequisites are rewritten in one transaction.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ChallengeInput'
-      responses:
-        '200':
-          description: Step updated.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [challenge]
-                properties:
-                  challenge:
-                    $ref: '#/components/schemas/IdOnly'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    delete:
-      tags: [Quests]
-      operationId: deleteChallenge
-      summary: Delete a step
-      description: '**Role:** curator (on the quest''s museum staff) or super_admin. Visitor progress on the step is deleted too.'
-      responses:
-        '204':
-          description: Deleted.
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Play
-  /play/me:
-    get:
-      tags: [Play]
-      operationId: getMyProgress
-      summary: The signed-in player's points, rank, badges and quests
-      description: |
-        **Role:** any signed-in user. `rank` is 1 + the number of players with strictly more
-        points. `quests` lists published quests the player has started.
-      responses:
-        '200':
-          description: Player summary.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PlayerSummary'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /play/quests/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [Play]
-      operationId: getQuestTrail
-      summary: A quest's trail with the player's status on each step
-      description: |
-        **Role:** any signed-in user. Only published quests of active museums (`404`
-        otherwise). Each step is `done`, `open` (all prerequisites solved) or `locked`. Locked
-        steps reveal only their id and position.
-      responses:
-        '200':
-          description: The trail.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/QuestTrail'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /play/scan:
-    post:
-      tags: [Play]
-      operationId: scanArtifact
-      summary: Scan an artifact code (camera QR or typed)
-      description: |
-        **Role:** any signed-in user. Records a scan event, then for every published challenge
-        about the artifact reports its status for this player. Each `open` challenge is opened
-        (a `progress` row is created) and remembers how it was reached; once reached by `qr`
-        it stays `qr`, which later earns the QR bonus. Broadcasts a `scan` event on the
-        realtime topic `museum:<museumId>`. Only artifacts of active museums are found.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [code, source]
-              properties:
-                code:
-                  type: string
-                  pattern: '^[A-Z0-9-]{3,20}$'
-                  description: Trimmed and upper-cased before matching.
-                  example: NVM-001
-                source:
-                  type: string
-                  enum: [qr, code]
-      responses:
-        '200':
-          description: The artifact and the player's challenges on it.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ScanResult'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /play/challenges/{id}:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    get:
-      tags: [Play]
-      operationId: getChallenge
-      summary: Open a riddle
-      description: |
-        **Role:** any signed-in user. The step must be unlocked (prerequisites solved) **and**
-        scanned by this player, otherwise `403`. Options are shuffled and never include which
-        one is correct; `text` challenges return no options. The hint text is only included
-        once the player has used it.
-      responses:
-        '200':
-          description: The riddle.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [challenge]
-                properties:
-                  challenge:
-                    $ref: '#/components/schemas/PlayChallenge'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /play/challenges/{id}/hint:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [Play]
-      operationId: useHint
-      summary: Reveal the hint (forfeits the no-hint bonus)
-      description: |
-        **Role:** any signed-in user, same access rules as opening the riddle. Increments
-        `hints_used` unless the step is already solved. `400` if the challenge has no hint.
-      responses:
-        '200':
-          description: The hint.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [hint, bonusLost]
-                properties:
-                  hint:
-                    type: string
-                  bonusLost:
-                    type: integer
-                    const: 25
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /play/challenges/{id}/answer:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [Play]
-      operationId: answerChallenge
-      summary: Submit an answer (server-side scoring)
-      description: |
-        **Role:** any signed-in user, same access rules as opening the riddle. Rate limited to
-        30 answers per 60 s per user. Every submission increments `attempts`.
-
-        Answer format by challenge kind: `choice` = the chosen option id (integer); `text` =
-        the typed answer (compared trimmed, lower-cased, with collapsed spaces); `order` =
-        all option ids in the chosen order.
-
-        Scoring on a correct answer: base `points` of the step, +25 if no hint was used, +25 if
-        the step was opened by a QR scan, +150 on the step that completes the quest. Badges:
-        `first_discovery` (first solve), `sharp_eye` (solved after a QR scan), `unaided`
-        (hard quest, no hint), `trail_complete` (quest finished). Completing a quest notifies
-        the museum's curators. Broadcasts `score` on topic `leaderboard` and
-        `challenge_solved` or `quest_completed` on `museum:<museumId>`.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [answer]
-              properties:
-                answer:
-                  oneOf:
-                    - type: string
-                      maxLength: 160
-                    - type: integer
-                    - type: array
-                      maxItems: 8
-                      items:
-                        type: integer
-      responses:
-        '200':
-          description: Result of the attempt.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - $ref: '#/components/schemas/AnswerWrong'
-                  - $ref: '#/components/schemas/AnswerAlreadySolved'
-                  - $ref: '#/components/schemas/AnswerCorrect'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Leaderboard
-  /leaderboard:
-    get:
-      tags: [Leaderboard]
-      operationId: getLeaderboard
-      summary: Public leaderboard
-      description: |
-        **Role:** public. Sums points of active visitors (role `visitor`) from challenges
-        solved in the period; `today` = since midnight UTC (database time), `week` = last 7
-        days, `all` = all time. Optionally restricted to one museum. Shows display names
-        only, never emails. Clients refetch when a `score` event arrives on the realtime topic
-        `leaderboard`.
-      security: []
-      parameters:
-        - name: period
-          in: query
-          schema:
-            type: string
-            enum: [today, week, all]
-            default: week
-        - name: museumId
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 50
-            default: 10
-      responses:
-        '200':
-          description: Ranked rows.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [period, data]
-                properties:
-                  period:
-                    type: string
-                    enum: [today, week, all]
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/LeaderboardRow'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Dashboard
-  /dashboard/museums/{museumId}/stats:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-    get:
-      tags: [Dashboard]
-      operationId: getMuseumStats
-      summary: Curator overview analytics for a date range
-      description: |
-        **Role:** curator (assigned to this museum) or super_admin. Default range is the last
-        14 days (today and the 13 days before). `daily` has one row per day of the range,
-        including empty days. `byArtifact` is the top 8 artifacts by scans. `funnel` compares
-        visitors who opened each step with those who solved it; `questId` restricts the funnel
-        to one quest.
-      parameters:
-        - name: from
-          in: query
-          schema:
-            $ref: '#/components/schemas/IsoDate'
-        - name: to
-          in: query
-          schema:
-            $ref: '#/components/schemas/IsoDate'
-        - name: questId
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        '200':
-          description: Analytics for the range.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MuseumStats'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /dashboard/museums/{museumId}/activity:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-    get:
-      tags: [Dashboard]
-      operationId: getMuseumActivity
-      summary: Visitor activity table (server-side pagination and filters)
-      description: |
-        **Role:** curator (assigned to this museum) or super_admin. One row per visitor per
-        opened step. All filters combine with AND. `from`/`to` filter on the date the step was
-        opened. Sorting: `recent` = latest of completed/started first, `attempts` = most
-        attempts, `points` = most points.
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - name: q
-          in: query
-          description: Matches visitor display name (ILIKE).
-          schema:
-            type: string
-            maxLength: 80
-        - name: questId
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [solved, in_progress]
-        - name: via
-          in: query
-          schema:
-            type: string
-            enum: [qr, code]
-        - name: from
-          in: query
-          schema:
-            $ref: '#/components/schemas/IsoDate'
-        - name: to
-          in: query
-          schema:
-            $ref: '#/components/schemas/IsoDate'
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum: [recent, attempts, points]
-            default: recent
-      responses:
-        '200':
-          description: One page of activity rows.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data, pagination]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ActivityRow'
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /dashboard/platform:
-    get:
-      tags: [Dashboard]
-      operationId: getPlatformStats
-      summary: Platform-wide overview
-      description: |
-        **Role:** super_admin. Totals (active museums, visitors, curators, scans and solves in
-        the last 30 days), scans per museum in the last 30 days, sign-ups per day for the last
-        30 days, and the 10 most recent background jobs.
-      responses:
-        '200':
-          description: Platform overview.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PlatformStats'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Reports
-  /museums/{museumId}/reports:
-    parameters:
-      - $ref: '#/components/parameters/MuseumId'
-    get:
-      tags: [Reports]
-      operationId: listReports
-      summary: Generated reports and pending report jobs
-      description: |
-        **Role:** curator (assigned to this museum) or super_admin. Reports newest first,
-        paginated. `pending` lists `museum_report` jobs for this museum that are still
-        `pending` or `running`.
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-      responses:
-        '200':
-          description: One page of reports.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data, pagination, pending]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/Report'
-                  pagination:
-                    $ref: '#/components/schemas/Pagination'
-                  pending:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/PendingJob'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-    post:
-      tags: [Reports]
-      operationId: requestReport
-      summary: Queue a report for a date range
-      description: |
-        **Role:** curator (assigned to this museum) or super_admin. Only enqueues a
-        `museum_report` job and answers `202 Accepted` at once. The worker runs after the
-        response (Vercel `waitUntil`, up to 5 jobs) and any leftover job is picked up by the
-        daily cron run. When the report is stored, the museum's curators get a `report_ready`
-        notification and a `report_ready` event is broadcast on `museum:<museumId>`.
-        `to` must be on or after `from` (`400` with `details.fields.to`).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [from, to]
-              properties:
-                from:
-                  $ref: '#/components/schemas/IsoDate'
-                to:
-                  $ref: '#/components/schemas/IsoDate'
-      responses:
-        '202':
-          description: Job queued.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [job]
-                properties:
-                  job:
-                    type: object
-                    required: [id, status]
-                    properties:
-                      id:
-                        $ref: '#/components/schemas/BigId'
-                      status:
-                        type: string
-                        const: pending
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Notifications
-  /notifications:
-    get:
-      tags: [Notifications]
-      operationId: listNotifications
-      summary: The signed-in user's notifications
-      description: |
-        **Role:** any signed-in user. The 30 most recent notifications, newest first, plus the
-        total unread count. `unread=true` returns unread ones only.
-      parameters:
-        - name: unread
-          in: query
-          schema:
-            type: string
-            enum: ['true', 'false']
-      responses:
-        '200':
-          description: Notifications.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [unread, data]
-                properties:
-                  unread:
-                    type: integer
-                    minimum: 0
-                  data:
-                    type: array
-                    maxItems: 30
-                    items:
-                      $ref: '#/components/schemas/Notification'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /notifications/{id}/read:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
-      tags: [Notifications]
-      operationId: markNotificationRead
-      summary: Mark one notification as read
-      description: '**Role:** any signed-in user; only their own notifications (`404` otherwise).'
-      responses:
-        '204':
-          description: Marked read (idempotent).
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  /notifications/read-all:
-    post:
-      tags: [Notifications]
-      operationId: markAllNotificationsRead
-      summary: Mark all notifications as read
-      description: '**Role:** any signed-in user.'
-      responses:
-        '204':
-          description: All marked read.
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
-
-  # ---------------------------------------------------------------- Jobs
-  /jobs/cron:
-    get:
-      tags: [Jobs]
-      operationId: runCron
-      summary: Scheduled worker (Vercel Cron)
-      description: |
-        **Role:** none; requires `Authorization: Bearer <CRON_SECRET>`. Vercel Cron calls it
-        daily at 05:00 UTC (`vercel.json`, schedule `0 5 * * *`). Enqueues a `daily_reports`
-        job, then processes up to 50 pending jobs. `daily_reports` enqueues one
-        `museum_report` per active museum for the previous day. Jobs are claimed with
-        `FOR UPDATE SKIP LOCKED`; a failed job is retried with a growing delay
-        (30 s x attempt) and marked `failed` after 3 attempts.
-      security:
-        - cronSecret: []
-      responses:
-        '200':
-          description: Jobs processed in this run.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [processed, results]
-                properties:
-                  processed:
-                    type: integer
-                    minimum: 0
-                  results:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/JobResult'
-        '401':
-          description: Missing or wrong cron secret.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
-              example:
-                error:
-                  code: UNAUTHORIZED
-                  message: Invalid cron credentials.
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalError'
+  - name: Auth
+  - name: Museums
+  - name: Gameplay
+  - name: Staff artifacts
+  - name: Staff quests
+  - name: Staff analytics
+  - name: Reports
+  - name: Admin
 
 components:
   securitySchemes:
-    cookieAuth:
-      type: apiKey
-      in: cookie
-      name: mq_access
-      description: HTTP-only, SameSite=Strict cookie holding a 15-minute HS256 JWT, set by login, register and refresh.
-    bearerAuth:
+    bearer:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: The same access token sent as a Bearer header (for API clients). The cookie wins if both are present.
     refreshCookie:
       type: apiKey
       in: cookie
       name: mq_refresh
-      description: HTTP-only, SameSite=Strict refresh token cookie scoped to /api/v1/auth. Valid 7 days, single use.
-    cronSecret:
-      type: http
-      scheme: bearer
-      description: Shared secret from the CRON_SECRET environment variable, sent by Vercel Cron.
-
-  headers:
-    SessionCookies:
-      description: Sets `mq_access` (path /api), `mq_refresh` (path /api/v1/auth) and `mq_session` (path /).
-      schema:
-        type: string
-    RateLimitLimit:
-      description: Request quota of the current window.
-      schema:
-        type: integer
-    RateLimitRemaining:
-      description: Requests left in the current window.
-      schema:
-        type: integer
-    RetryAfter:
-      description: Seconds until the window resets.
-      schema:
-        type: integer
 
   parameters:
-    Id:
-      name: id
-      in: path
-      required: true
-      schema:
-        type: integer
-        minimum: 1
-    MuseumId:
-      name: museumId
-      in: path
-      required: true
-      schema:
-        type: integer
-        minimum: 1
-    Page:
-      name: page
-      in: query
-      schema:
-        type: integer
-        minimum: 1
-        default: 1
-    PageSize:
-      name: pageSize
-      in: query
-      schema:
-        type: integer
-        minimum: 1
-        maximum: 100
-        default: 20
+    page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    pageSize: { name: pageSize, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+    museumId: { name: museumId, in: path, required: true, schema: { type: string, format: uuid } }
+    artifactId: { name: artifactId, in: path, required: true, schema: { type: string, format: uuid } }
+    questId: { name: questId, in: path, required: true, schema: { type: string, format: uuid } }
+    stepId: { name: stepId, in: path, required: true, schema: { type: string, format: uuid } }
+    reportId: { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
+    userId: { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    slug: { name: slug, in: path, required: true, schema: { type: string } }
+    from: { name: from, in: query, schema: { type: string, format: date }, description: 'YYYY-MM-DD (Cairo day)' }
+    to: { name: to, in: query, schema: { type: string, format: date }, description: 'YYYY-MM-DD (Cairo day)' }
 
   responses:
-    BadRequest:
-      description: |
-        Validation failed (`details.fields`), the JSON body is malformed, a business rule was
-        broken (for example "Nothing to update."), or a value broke a database CHECK.
+    BadRequest: { description: Validation error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unauthorized: { description: Not signed in or token expired, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Wrong role, other museum, locked step, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: Conflict, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    TooLarge: { description: File larger than 5 MB (FILE_TOO_LARGE), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Unsupported: { description: Not a JPEG, PNG or WebP by magic bytes (UNSUPPORTED_MEDIA_TYPE), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Rate limited (RATE_LIMITED), content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    StartResponse:
+      description: Progress (201 when created, 200 when it already existed). firstStepId is the first step not yet solved (the last step when the trail is complete).
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: BAD_REQUEST
-              message: Some fields need attention.
-              details:
-                fields:
-                  email: Enter a valid email address.
-    Unauthorized:
-      description: No valid session, or the credentials were rejected.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: UNAUTHORIZED
-              message: Sign in to continue.
-    Forbidden:
-      description: |
-        The role is not allowed (`FORBIDDEN`), the curator is not on this museum's staff, a
-        play step is locked or not yet scanned, or the request came from a disallowed origin
-        (`CSRF`, `CORS`).
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: FORBIDDEN
-              message: You do not have permission to do that.
-    NotFound:
-      description: The resource does not exist (or is not visible to this caller).
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: NOT_FOUND
-              message: Artifact not found.
-    Conflict:
-      description: A unique or foreign-key constraint was violated.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: CONFLICT
-              message: That value is already taken.
-    PayloadTooLarge:
-      description: The uploaded image is larger than 4 MB.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: PAYLOAD_TOO_LARGE
-              message: Images must be 4 MB or smaller.
-    TooManyRequests:
-      description: Rate limit exceeded.
-      headers:
-        RateLimit-Limit:
-          $ref: '#/components/headers/RateLimitLimit'
-        RateLimit-Remaining:
-          $ref: '#/components/headers/RateLimitRemaining'
-        Retry-After:
-          $ref: '#/components/headers/RetryAfter'
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: RATE_LIMITED
-              message: Too many requests. Try again in 42 seconds.
-              details:
-                retryAfterSec: 42
-    InternalError:
-      description: Unexpected server error. Details are logged, never returned.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: INTERNAL
-              message: Something went wrong on our side. Please try again.
+            type: object
+            properties:
+              progress:
+                type: object
+                properties:
+                  id: { type: string }
+                  questId: { type: string }
+                  status: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+                  points: { type: integer }
+                  startedAt: { type: string, format: date-time }
+              firstStepId: { type: [string, "null"] }
+    QuestResponse:
+      description: Trail with steps
+      content: { application/json: { schema: { type: object, properties: { quest: { $ref: "#/components/schemas/StaffQuest" } } } } }
+    AdminMuseumResponse:
+      description: Museum with admin fields
+      content: { application/json: { schema: { type: object, properties: { museum: { $ref: "#/components/schemas/AdminMuseum" } } } } }
 
   schemas:
-    # ---------- shared
     Error:
       type: object
       required: [error]
@@ -2120,1089 +118,1272 @@ components:
           type: object
           required: [code, message]
           properties:
-            code:
-              type: string
-              enum: [BAD_REQUEST, UNAUTHORIZED, FORBIDDEN, NOT_FOUND, CONFLICT, PAYLOAD_TOO_LARGE, RATE_LIMITED, CSRF, CORS, INTERNAL]
-            message:
-              type: string
-              description: Human-readable message, safe to show to the user.
+            code: { type: string, examples: [VALIDATION_ERROR] }
+            message: { type: string }
             details:
-              type: object
-              description: '`fields` for validation errors; `retryAfterSec` for rate limiting.'
-              properties:
-                fields:
-                  type: object
-                  additionalProperties:
-                    type: string
-                retryAfterSec:
-                  type: integer
-    Pagination:
-      type: object
-      required: [page, pageSize, total, totalPages]
-      properties:
-        page:
-          type: integer
-          minimum: 1
-        pageSize:
-          type: integer
-          minimum: 1
-          maximum: 100
-        total:
-          type: integer
-          minimum: 0
-        totalPages:
-          type: integer
-          minimum: 1
-          description: At least 1, even when there are no rows.
-    Ok:
-      type: object
-      required: [ok]
-      properties:
-        ok:
-          type: boolean
-          const: true
-    IdOnly:
-      type: object
-      required: [id]
-      properties:
-        id:
-          type: integer
-    BigId:
-      type: [string, integer]
-      description: BIGSERIAL id. node-postgres returns BIGINT values as strings, so production responses carry a numeric string.
-      examples: ['42']
-    IsoDate:
-      type: string
-      pattern: '^\d{4}-\d{2}-\d{2}$'
-      description: Calendar date, YYYY-MM-DD.
-      examples: ['2026-12-01']
-    Timestamp:
-      type: string
-      format: date-time
-    Role:
-      type: string
-      enum: [super_admin, curator, visitor]
-    Email:
-      type: string
-      format: email
-      maxLength: 120
-      description: Trimmed and lower-cased by the server.
-    DisplayName:
-      type: string
-      minLength: 2
-      maxLength: 40
-      description: Trimmed. Shown on the leaderboard.
-    Password:
-      type: string
-      minLength: 8
-      maxLength: 72
-      description: At least one letter and one number. Hashed with bcrypt (cost 12); never returned.
-      writeOnly: true
-    HealthOk:
-      type: object
-      required: [status, database, latencyMs, version, time]
-      properties:
-        status:
-          type: string
-          const: ok
-        database:
-          type: string
-          const: up
-        latencyMs:
-          type: integer
-        version:
-          type: string
-          const: v1
-        time:
-          $ref: '#/components/schemas/Timestamp'
-    HealthDegraded:
-      type: object
-      required: [status, database, version, time]
-      properties:
-        status:
-          type: string
-          const: degraded
-        database:
-          type: string
-          const: down
-        version:
-          type: string
-          const: v1
-        time:
-          $ref: '#/components/schemas/Timestamp'
-
-    # ---------- users
-    PublicUser:
-      type: object
-      required: [id, email, displayName, role]
-      properties:
-        id:
-          type: integer
-        email:
-          type: string
-          format: email
-        displayName:
-          type: string
-        role:
-          $ref: '#/components/schemas/Role'
-    SessionUser:
-      allOf:
-        - $ref: '#/components/schemas/PublicUser'
-        - type: object
-          required: [museums]
-          properties:
-            museums:
               type: array
-              description: Museums a curator is assigned to (empty for other roles).
               items:
                 type: object
-                required: [id, slug, name]
-                properties:
-                  id:
-                    type: integer
-                  slug:
-                    type: string
-                  name:
-                    type: string
-    AdminUser:
+                properties: { path: { type: string }, message: { type: string } }
+    PageMeta:
       type: object
-      required: [id, email, displayName, role, isActive, createdAt, lastLoginAt, museums]
       properties:
-        id:
-          type: integer
-        email:
-          type: string
-          format: email
-        displayName:
-          type: string
-        role:
-          $ref: '#/components/schemas/Role'
-        isActive:
-          type: boolean
-        createdAt:
-          $ref: '#/components/schemas/Timestamp'
-        lastLoginAt:
-          oneOf:
-            - $ref: '#/components/schemas/Timestamp'
-            - type: 'null'
+        page: { type: integer }
+        pageSize: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+    Role: { type: string, enum: [SUPER_ADMIN, CURATOR, VISITOR] }
+    MuseumRef:
+      type: object
+      properties: { id: { type: string, format: uuid }, name: { type: string }, slug: { type: string } }
+    User:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        isActive: { type: boolean }
+        createdAt: { type: string, format: date-time }
         museums:
           type: array
-          items:
-            type: object
-            required: [id, name]
-            properties:
-              id:
-                type: integer
-              name:
-                type: string
-    StaffMember:
+          description: Museums the user curates (CURATOR only; empty otherwise)
+          items: { $ref: '#/components/schemas/MuseumRef' }
+    Session:
       type: object
-      required: [id, displayName, email, assignedAt]
       properties:
-        id:
-          type: integer
-        displayName:
-          type: string
-        email:
-          type: string
-          format: email
-        assignedAt:
-          $ref: '#/components/schemas/Timestamp'
-
-    # ---------- museums
-    MuseumInput:
-      type: object
-      required: [slug, name, city, country]
-      properties:
-        slug:
-          type: string
-          pattern: '^[a-z0-9-]{3,40}$'
-          description: Trimmed and lower-cased before the pattern check. Unique.
-        name:
-          type: string
-          minLength: 2
-          maxLength: 120
-        city:
-          type: string
-          minLength: 2
-          maxLength: 80
-        country:
-          type: string
-          minLength: 2
-          maxLength: 80
-        description:
-          type: string
-          maxLength: 1000
-          default: ''
-        isActive:
-          type: boolean
-          default: true
-    MuseumPatch:
-      type: object
-      description: Same fields as MuseumInput, all optional, no defaults.
-      properties:
-        slug:
-          type: string
-          pattern: '^[a-z0-9-]{3,40}$'
-        name:
-          type: string
-          minLength: 2
-          maxLength: 120
-        city:
-          type: string
-          minLength: 2
-          maxLength: 80
-        country:
-          type: string
-          minLength: 2
-          maxLength: 80
-        description:
-          type: string
-          maxLength: 1000
-        isActive:
-          type: boolean
+        user: { $ref: '#/components/schemas/User' }
+        accessToken: { type: string }
     Museum:
       type: object
-      required: [id, slug, name, city, country, description, isActive]
       properties:
-        id:
-          type: integer
-        slug:
-          type: string
-        name:
-          type: string
-        city:
-          type: string
-        country:
-          type: string
-        description:
-          type: string
-        isActive:
-          type: boolean
-    MuseumWithCounts:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        city: { type: string }
+        description: { type: string }
+        coverUrl: { type: [string, 'null'] }
+        questCount: { type: integer, description: Published trails }
+        artifactCount: { type: integer }
+        createdAt: { type: string, format: date-time }
+    AdminMuseum:
       allOf:
         - $ref: '#/components/schemas/Museum'
         - type: object
-          required: [questCount, artifactCount]
           properties:
-            questCount:
-              type: integer
-              description: Published quests only.
-            artifactCount:
-              type: integer
+            isActive: { type: boolean }
+            curators:
+              type: array
+              items: { type: object, properties: { id: { type: string }, displayName: { type: string } } }
+    Badge:
+      type: object
+      properties: { name: { type: string }, imageUrl: { type: [string, 'null'] } }
+    Photo:
+      type: object
+      properties: { url: { type: string }, altText: { type: string } }
+    LeaderboardEntry:
+      type: object
+      properties:
+        rank: { type: integer }
+        userId: { type: string, format: uuid }
+        displayName: { type: string }
+        points: { type: integer }
     PublicQuest:
       type: object
-      required: [id, title, summary, difficulty, steps]
       properties:
-        id:
-          type: integer
-        title:
-          type: string
-        summary:
-          type: string
-        difficulty:
-          type: string
-          enum: [easy, medium, hard]
-        steps:
-          type: integer
-
-    # ---------- artifacts
-    ArtifactInput:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        description: { type: string }
+        stepCount: { type: integer }
+        badge: { $ref: '#/components/schemas/Badge' }
+        myStatus: { type: [string, 'null'], enum: [IN_PROGRESS, COMPLETED, null] }
+        mySolved: { type: [integer, 'null'] }
+    Certificate:
       type: object
-      required: [code, name]
       properties:
-        code:
-          type: string
-          pattern: '^[A-Z0-9-]{3,20}$'
-          description: Trimmed and upper-cased before the pattern check. Unique across the platform.
-          examples: ['NVM-009']
-        name:
-          type: string
-          minLength: 2
-          maxLength: 120
-        era:
-          type: string
-          maxLength: 80
-          default: ''
-        gallery:
-          type: string
-          maxLength: 80
-          default: ''
-        description:
-          type: string
-          maxLength: 1500
-          default: ''
-    ArtifactPatch:
+        code: { type: string, examples: [MQ-7F3K-9Q2D] }
+        issuedAt: { type: string, format: date-time }
+        visitorName: { type: string }
+        questTitle: { type: string }
+        museumName: { type: string }
+        stepCount: { type: integer }
+        points: { type: integer }
+        badge: { $ref: '#/components/schemas/Badge' }
+    MyProgress:
       type: object
-      description: Same fields as ArtifactInput, all optional, no defaults.
       properties:
-        code:
-          type: string
-          pattern: '^[A-Z0-9-]{3,20}$'
-        name:
-          type: string
-          minLength: 2
-          maxLength: 120
-        era:
-          type: string
-          maxLength: 80
-        gallery:
-          type: string
-          maxLength: 80
-        description:
-          type: string
-          maxLength: 1500
-    Artifact:
-      type: object
-      required: [id, museumId, code, name, era, gallery, description, imageUrl, updatedAt]
-      properties:
-        id:
-          type: integer
-        museumId:
-          type: integer
-        code:
-          type: string
-        name:
-          type: string
-        era:
-          type: string
-        gallery:
-          type: string
-        description:
-          type: string
-        imageUrl:
-          type: [string, 'null']
-          description: Vercel Blob URL in production, /uploads/... locally.
-        scans:
-          type: integer
-          description: All-time scan count. Present in the list endpoint only.
-        updatedAt:
-          $ref: '#/components/schemas/Timestamp'
-
-    # ---------- quests
-    Difficulty:
-      type: string
-      enum: [easy, medium, hard]
-    QuestInput:
-      type: object
-      required: [title]
-      properties:
-        title:
-          type: string
-          minLength: 2
-          maxLength: 100
-        summary:
-          type: string
-          maxLength: 500
-          default: ''
-        difficulty:
-          $ref: '#/components/schemas/Difficulty'
-          default: medium
-        isPublished:
-          type: boolean
-          default: false
-    QuestPatch:
-      type: object
-      description: Same fields as QuestInput, all optional, no defaults.
-      properties:
-        title:
-          type: string
-          minLength: 2
-          maxLength: 100
-        summary:
-          type: string
-          maxLength: 500
-        difficulty:
-          $ref: '#/components/schemas/Difficulty'
-        isPublished:
-          type: boolean
-    Quest:
-      type: object
-      required: [id, museumId, title, summary, difficulty, isPublished]
-      properties:
-        id:
-          type: integer
-        museumId:
-          type: integer
-        title:
-          type: string
-        summary:
-          type: string
-        difficulty:
-          $ref: '#/components/schemas/Difficulty'
-        isPublished:
-          type: boolean
-        steps:
-          type: integer
-          description: Number of challenges. Present in the museum quest list.
-    AnswerInput:
-      type: object
-      required: [text]
-      properties:
-        text:
-          type: string
-          minLength: 1
-          maxLength: 160
-        isCorrect:
-          type: boolean
-          default: false
-    ChallengeInput:
-      type: object
-      required: [artifactId, position, title, prompt, kind, answers]
-      description: |
-        Extra rules: a `choice` needs at least 2 answers with exactly one `isCorrect`; an
-        `order` needs at least 3 answers listed in the correct order (stored with sort_order,
-        `isCorrect` ignored); every `text` answer is an accepted answer, stored lower-cased.
-      properties:
-        artifactId:
-          type: integer
-          minimum: 1
-        position:
-          type: integer
-          minimum: 1
-        title:
-          type: string
-          minLength: 2
-          maxLength: 100
-        prompt:
-          type: string
-          minLength: 5
-          maxLength: 500
-        kind:
-          type: string
-          enum: [choice, text, order]
-        hint:
-          type: string
-          maxLength: 255
-          default: ''
-        points:
-          type: integer
-          minimum: 10
-          maximum: 1000
-          default: 100
-        answers:
+        totalPoints: { type: integer }
+        rank: { type: [integer, 'null'], description: Global leaderboard position (null with no points) }
+        inProgress:
           type: array
-          minItems: 1
-          maxItems: 8
-          items:
-            $ref: '#/components/schemas/AnswerInput'
-        requires:
-          type: array
-          maxItems: 10
-          default: []
-          description: Ids of steps of the same quest that must be solved first.
-          items:
-            type: integer
-            minimum: 1
-    AuthoringChallenge:
-      type: object
-      required: [id, position, title, prompt, kind, hint, points, artifact, answers, requires]
-      properties:
-        id:
-          type: integer
-        position:
-          type: integer
-        title:
-          type: string
-        prompt:
-          type: string
-        kind:
-          type: string
-          enum: [choice, text, order]
-        hint:
-          type: string
-        points:
-          type: integer
-        artifact:
-          type: object
-          required: [id, code, name]
-          properties:
-            id:
-              type: integer
-            code:
-              type: string
-            name:
-              type: string
-        answers:
-          type: array
-          description: Ordered by sort_order, then id.
           items:
             type: object
-            required: [id, text, isCorrect]
             properties:
-              id:
-                type: integer
-              text:
-                type: string
-              isCorrect:
-                type: boolean
-        requires:
+              questId: { type: string }
+              title: { type: string }
+              museum: { type: object, properties: { name: { type: string }, slug: { type: string } } }
+              solved: { type: integer }
+              total: { type: integer }
+              points: { type: integer }
+              nextStepId: { type: [string, 'null'] }
+              lastActivityAt: { type: string, format: date-time }
+              coverUrl: { type: [string, 'null'], description: Museum cover }
+        completed:
           type: array
           items:
-            type: integer
-
-    # ---------- play
-    PlayerSummary:
-      type: object
-      required: [points, solved, rank, badges, quests]
-      properties:
-        points:
-          type: integer
-        solved:
-          type: integer
-        rank:
-          type: integer
-          minimum: 1
+            type: object
+            properties:
+              questId: { type: string }
+              title: { type: string }
+              museum: { type: object, properties: { name: { type: string }, slug: { type: string } } }
+              points: { type: integer }
+              completedAt: { type: string, format: date-time }
+              certificateCode: { type: [string, 'null'] }
+              lastStepId: { type: [string, 'null'] }
         badges:
           type: array
           items:
             type: object
-            required: [code, title, description, earnedAt]
             properties:
-              code:
-                $ref: '#/components/schemas/BadgeCode'
-              title:
-                type: string
-              description:
-                type: string
-              earnedAt:
-                $ref: '#/components/schemas/Timestamp'
-        quests:
+              id: { type: string }
+              name: { type: string }
+              imageUrl: { type: [string, 'null'] }
+              questTitle: { type: string }
+              awardedAt: { type: string, format: date-time }
+        certificates:
           type: array
           items:
             type: object
-            required: [id, title, museumName, steps, done]
             properties:
-              id:
-                type: integer
-              title:
-                type: string
-              museumName:
-                type: string
-              steps:
-                type: integer
-              done:
-                type: integer
-    BadgeCode:
-      type: string
-      enum: [first_discovery, sharp_eye, unaided, trail_complete]
-    StepStatus:
-      type: string
-      enum: [done, open, locked]
-    QuestTrail:
+              code: { type: string }
+              questId: { type: string }
+              questTitle: { type: string }
+              museumName: { type: string }
+              issuedAt: { type: string, format: date-time }
+              lastStepId: { type: [string, 'null'] }
+    TrailView:
       type: object
-      required: [quest, steps, completed, earned]
       properties:
         quest:
           type: object
-          required: [id, title, summary, difficulty, museum]
           properties:
-            id:
-              type: integer
-            title:
-              type: string
-            summary:
-              type: string
-            difficulty:
-              $ref: '#/components/schemas/Difficulty'
-            museum:
-              type: object
-              required: [id, name, slug]
-              properties:
-                id:
-                  type: integer
-                name:
-                  type: string
-                slug:
-                  type: string
+            id: { type: string }
+            title: { type: string }
+            description: { type: string }
+            stepCount: { type: integer }
+            isPublished: { type: boolean }
+            museum: { type: object, properties: { name: { type: string }, slug: { type: string } } }
+            badge: { $ref: '#/components/schemas/Badge' }
+        progress:
+          type: object
+          properties:
+            status: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+            points: { type: integer }
+            solved: { type: integer }
+            startedAt: { type: string, format: date-time }
+            completedAt: { type: [string, 'null'], format: date-time }
         steps:
           type: array
-          items:
-            oneOf:
-              - type: object
-                title: LockedStep
-                required: [id, position, status]
-                properties:
-                  id:
-                    type: integer
-                  position:
-                    type: integer
-                  status:
-                    type: string
-                    const: locked
-                additionalProperties: false
-              - type: object
-                title: VisibleStep
-                required: [id, position, status, title, points, artifact]
-                properties:
-                  id:
-                    type: integer
-                  position:
-                    type: integer
-                  status:
-                    type: string
-                    enum: [done, open]
-                  title:
-                    type: string
-                  points:
-                    type: integer
-                  artifact:
-                    type: object
-                    required: [code, name, gallery]
-                    properties:
-                      code:
-                        type: string
-                      name:
-                        type: string
-                      gallery:
-                        type: string
-        completed:
-          type: boolean
-        earned:
-          type: integer
-          description: Points earned by this player in this quest.
-    ScanResult:
-      type: object
-      required: [artifact, challenges]
-      properties:
-        artifact:
-          type: object
-          required: [code, name, era, gallery, description, imageUrl, museumName]
-          properties:
-            code:
-              type: string
-            name:
-              type: string
-            era:
-              type: string
-            gallery:
-              type: string
-            description:
-              type: string
-            imageUrl:
-              type: [string, 'null']
-            museumName:
-              type: string
-        challenges:
-          type: array
+          description: LOCKED steps carry only id, position and state (no riddle, zone or name).
           items:
             type: object
-            required: [id, questId, questTitle, status]
+            required: [id, position, state]
             properties:
-              id:
-                type: integer
-              questId:
-                type: integer
-              questTitle:
-                type: string
-              status:
-                $ref: '#/components/schemas/StepStatus'
-    PlayChallenge:
-      type: object
-      required: [id, questId, questTitle, artifactName, title, prompt, kind, points, options, attempts, hintsUsed, hint, hasHint, completed]
-      properties:
-        id:
-          type: integer
-        questId:
-          type: integer
-        questTitle:
-          type: string
-        artifactName:
-          type: string
-        title:
-          type: string
-        prompt:
-          type: string
-        kind:
-          type: string
-          enum: [choice, text, order]
-        points:
-          type: integer
-        options:
-          type: array
-          description: Shuffled. Empty for `text` challenges. Never says which option is correct.
-          items:
-            type: object
-            required: [id, text]
-            properties:
-              id:
-                type: integer
-              text:
-                type: string
-        attempts:
-          type: integer
-        hintsUsed:
-          type: integer
-        hint:
-          type: [string, 'null']
-          description: 'Null until the player has used the hint.'
-        hasHint:
-          type: boolean
-        completed:
-          type: boolean
-    AnswerWrong:
-      type: object
-      required: [correct, message]
-      properties:
-        correct:
-          type: boolean
-          const: false
-        message:
-          type: string
-    AnswerAlreadySolved:
-      type: object
-      required: [correct, alreadySolved, pointsGained]
-      properties:
-        correct:
-          type: boolean
-          const: true
-        alreadySolved:
-          type: boolean
-          const: true
-        pointsGained:
-          type: integer
-          const: 0
-    AnswerCorrect:
-      type: object
-      required: [correct, pointsGained, breakdown, badges, questComplete, next]
-      properties:
-        correct:
-          type: boolean
-          const: true
-        pointsGained:
-          type: integer
-          description: base + noHint + qr + quest.
-        breakdown:
-          type: object
-          required: [base, noHint, qr, quest]
-          properties:
-            base:
-              type: integer
-            noHint:
-              type: integer
-              enum: [0, 25]
-            qr:
-              type: integer
-              enum: [0, 25]
-            quest:
-              type: integer
-              enum: [0, 150]
-        badges:
-          type: array
-          description: Badges newly earned by this answer.
-          items:
-            $ref: '#/components/schemas/BadgeCode'
-        questComplete:
-          type: boolean
-        next:
-          description: The next open step of the quest, if any.
+              id: { type: string }
+              position: { type: integer }
+              state: { type: string, enum: [SOLVED, OPEN, LOCKED] }
+              artifactName: { type: string, description: SOLVED only }
+              zone: { type: string, description: SOLVED and OPEN }
+              pointsAwarded: { type: integer, description: SOLVED only }
+              usedHint: { type: boolean, description: SOLVED only }
+              photoUrl: { type: [string, 'null'], description: SOLVED only }
+        certificate:
           oneOf:
             - type: 'null'
             - type: object
-              required: [title, artifactName, gallery]
-              properties:
-                title:
-                  type: string
-                artifactName:
-                  type: string
-                gallery:
-                  type: string
-
-    # ---------- leaderboard
-    LeaderboardRow:
+              properties: { code: { type: string }, issuedAt: { type: string, format: date-time } }
+    RiddleView:
       type: object
-      required: [rank, id, displayName, points, solved]
       properties:
-        rank:
-          type: integer
-          minimum: 1
-        id:
-          type: integer
-        displayName:
-          type: string
-        points:
-          type: integer
-        solved:
-          type: integer
-
-    # ---------- dashboard
-    MuseumStats:
-      type: object
-      required: [range, totals, daily, byArtifact, funnel]
-      properties:
-        range:
+        step:
           type: object
-          required: [from, to]
           properties:
-            from:
-              $ref: '#/components/schemas/IsoDate'
-            to:
-              $ref: '#/components/schemas/IsoDate'
-        totals:
-          type: object
-          required: [scans, visitors, solved, hintRate]
-          properties:
-            scans:
-              type: integer
-            visitors:
-              type: integer
-              description: Distinct users who scanned in the range.
-            solved:
-              type: integer
-            hintRate:
-              type: integer
-              minimum: 0
-              maximum: 100
-              description: Percentage of opened steps where a hint was used.
-        daily:
-          type: array
-          items:
-            type: object
-            required: [day, scans, solved]
-            properties:
-              day:
-                $ref: '#/components/schemas/IsoDate'
-              scans:
-                type: integer
-              solved:
-                type: integer
-        byArtifact:
-          type: array
-          maxItems: 8
-          items:
-            type: object
-            required: [code, name, scans]
-            properties:
-              code:
-                type: string
-              name:
-                type: string
-              scans:
-                type: integer
-        funnel:
-          type: array
-          items:
-            type: object
-            required: [position, title, quest, started, solved, avgAttempts]
-            properties:
-              position:
-                type: integer
-              title:
-                type: string
-              quest:
-                type: string
-              started:
-                type: integer
-              solved:
-                type: integer
-              avgAttempts:
-                type: number
-                description: Average attempts of solved rows, one decimal.
-    ActivityRow:
-      type: object
-      required: [visitor, quest, challenge, position, attempts, hintsUsed, via, points, startedAt, completedAt]
-      properties:
-        visitor:
-          type: string
-          description: Display name.
+            id: { type: string }
+            position: { type: integer }
+            riddle: { type: string }
+            zone: { type: string }
+            hint: { type: [string, 'null'], description: Only once the hint was revealed }
+            hintUsed: { type: boolean }
+            solved: { type: boolean }
+            solvedInfo:
+              oneOf:
+                - type: 'null'
+                - type: object
+                  properties:
+                    artifactName: { type: string }
+                    fact: { type: [string, 'null'] }
+                    pointsAwarded: { type: integer }
+                    nextClue: { type: [string, 'null'] }
+                    photo: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Photo' }] }
         quest:
-          type: string
-        challenge:
-          type: string
-        position:
-          type: integer
-        attempts:
-          type: integer
-        hintsUsed:
-          type: integer
-        via:
-          type: [string, 'null']
-          enum: [qr, code, null]
-        points:
-          type: integer
-        startedAt:
-          $ref: '#/components/schemas/Timestamp'
-        completedAt:
-          oneOf:
-            - $ref: '#/components/schemas/Timestamp'
-            - type: 'null'
-    PlatformStats:
-      type: object
-      required: [totals, byMuseum, signups, jobs]
-      properties:
-        totals:
           type: object
-          required: [museums, visitors, curators, scans30d, solved30d]
           properties:
-            museums:
-              type: integer
-              description: Active museums.
-            visitors:
-              type: integer
-            curators:
-              type: integer
-            scans30d:
-              type: integer
-            solved30d:
-              type: integer
-        byMuseum:
+            id: { type: string }
+            title: { type: string }
+            stepCount: { type: integer }
+            museumName: { type: string }
+        nextStepId: { type: [string, 'null'], description: Next step when this one is solved }
+        certificate:
+          description: Present when the quest is completed and this is the last step
+          oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Certificate' }]
+    AnswerResult:
+      type: object
+      required: [result, message]
+      properties:
+        result: { type: string, enum: [CORRECT, CLOSE, WRONG] }
+        message: { type: string, examples: ['Close, which one?'] }
+        pointsAwarded: { type: integer, description: 'CORRECT only: 100, +50 when no hint' }
+        totalPoints: { type: integer }
+        artifactName: { type: string }
+        fact: { type: [string, 'null'] }
+        nextClue: { type: [string, 'null'] }
+        nextStepId: { type: [string, 'null'] }
+        questCompleted: { type: boolean }
+        badge: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Badge' }] }
+        certificate: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Certificate' }] }
+        photo: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Photo' }] }
+    ArtifactInput:
+      type: object
+      required: [name, zone]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        zone: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 2000 }
+        facts: { type: string, maxLength: 2000 }
+        period: { type: string, maxLength: 120 }
+        material: { type: string, maxLength: 120 }
+        sourcesNote: { type: string, maxLength: 2000 }
+    ArtifactListItem:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        zone: { type: string }
+        period: { type: [string, 'null'] }
+        coverUrl: { type: [string, 'null'] }
+        photoCount: { type: integer }
+        answerCount: { type: integer }
+        stepCount: { type: integer }
+    StaffPhoto:
+      type: object
+      properties:
+        id: { type: string }
+        url: { type: string }
+        altText: { type: string }
+        isCover: { type: boolean }
+    AcceptedAnswer:
+      type: object
+      properties:
+        id: { type: string }
+        text: { type: string, maxLength: 80 }
+        lang: { type: string, enum: [EN, AR] }
+    Artifact:
+      type: object
+      properties:
+        id: { type: string }
+        museumId: { type: string }
+        name: { type: string }
+        zone: { type: string }
+        description: { type: [string, 'null'] }
+        facts: { type: [string, 'null'] }
+        period: { type: [string, 'null'] }
+        material: { type: [string, 'null'] }
+        sourcesNote: { type: [string, 'null'] }
+        photos: { type: array, items: { $ref: '#/components/schemas/StaffPhoto' } }
+        answers: { type: array, items: { $ref: '#/components/schemas/AcceptedAnswer' } }
+        stepCount: { type: integer }
+    QuestInput:
+      type: object
+      required: [title, description, badgeName]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: string, minLength: 10, maxLength: 1000 }
+        badgeName: { type: string, minLength: 2, maxLength: 80 }
+    MuseumInput:
+      type: object
+      required: [name, slug, city, description]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        slug: { type: string, pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        city: { type: string, minLength: 2, maxLength: 80 }
+        description: { type: string, minLength: 20, maxLength: 2000 }
+        isActive: { type: boolean, default: true }
+    StaffQuestListItem:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        status: { type: string, enum: [DRAFT, PUBLISHED] }
+        stepCount: { type: integer }
+        startedCount: { type: integer }
+        badge: { $ref: '#/components/schemas/Badge' }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        updatedAt: { type: string, format: date-time }
+    StaffQuest:
+      type: object
+      properties:
+        id: { type: string }
+        museumId: { type: string }
+        title: { type: string }
+        description: { type: string }
+        status: { type: string, enum: [DRAFT, PUBLISHED] }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        badge: { $ref: '#/components/schemas/Badge' }
+        inProgressCount: { type: integer }
+        steps:
           type: array
           items:
             type: object
-            required: [id, name, scans]
             properties:
-              id:
-                type: integer
-              name:
-                type: string
-              scans:
-                type: integer
-        signups:
-          type: array
-          description: 30 rows, one per day.
-          items:
-            type: object
-            required: [day, signups]
-            properties:
-              day:
-                $ref: '#/components/schemas/IsoDate'
-              signups:
-                type: integer
-        jobs:
-          type: array
-          maxItems: 10
-          items:
-            $ref: '#/components/schemas/Job'
-
-    # ---------- jobs and reports
-    JobType:
-      type: string
-      enum: [museum_report, daily_reports]
-    JobStatus:
-      type: string
-      enum: [pending, running, done, failed]
-    Job:
+              id: { type: string }
+              position: { type: integer }
+              artifactId: { type: string }
+              artifactName: { type: string }
+              riddle: { type: string }
+              hint: { type: string }
+              nextClue: { type: [string, 'null'] }
+    Overview:
       type: object
-      required: [id, type, status, attempts, lastError, createdAt, finishedAt]
       properties:
-        id:
-          $ref: '#/components/schemas/BigId'
-        type:
-          $ref: '#/components/schemas/JobType'
-        status:
-          $ref: '#/components/schemas/JobStatus'
-        attempts:
-          type: integer
-        lastError:
-          type: [string, 'null']
-        createdAt:
-          $ref: '#/components/schemas/Timestamp'
-        finishedAt:
-          oneOf:
-            - $ref: '#/components/schemas/Timestamp'
-            - type: 'null'
-    PendingJob:
-      type: object
-      required: [id, status, createdAt]
-      properties:
-        id:
-          $ref: '#/components/schemas/BigId'
-        status:
-          type: string
-          enum: [pending, running]
-        createdAt:
-          $ref: '#/components/schemas/Timestamp'
-    JobResult:
-      type: object
-      required: [id, status]
-      properties:
-        id:
-          $ref: '#/components/schemas/BigId'
-        status:
-          type: string
-          enum: [done, retry, failed]
-        output:
+        cards:
           type: object
-          description: '`{ "enqueued": n }` for daily_reports, `{ "reportId": id }` for museum_report.'
-        error:
-          type: string
+          properties:
+            riddleOpens: { type: integer }
+            correctAnswers: { type: integer }
+            activeVisitors: { type: integer }
+            trailsCompleted: { type: integer }
+            completionRate: { type: number, minimum: 0, maximum: 1 }
+        opensAndSolvesPerDay:
+          type: array
+          items:
+            type: object
+            properties: { date: { type: string, format: date }, opens: { type: integer }, solves: { type: integer } }
+        topArtifacts:
+          type: array
+          items:
+            type: object
+            properties: { artifactId: { type: string }, name: { type: string }, opens: { type: integer } }
+        stuckSteps:
+          type: array
+          items:
+            type: object
+            properties:
+              stepId: { type: string }
+              position: { type: integer }
+              questTitle: { type: string }
+              artifactName: { type: string }
+              wrong: { type: integer }
+              hintRate: { type: number, minimum: 0, maximum: 1 }
+              dropOff: { type: integer, description: Opened the step in range and never solved it }
+        funnel:
+          type: object
+          properties: { started: { type: integer }, halfway: { type: integer }, completed: { type: integer } }
+    FeedItem:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [RIDDLE_OPENED, HINT_USED, ANSWER_WRONG, ANSWER_CLOSE, STEP_SOLVED, QUEST_COMPLETED] }
+        createdAt: { type: string, format: date-time }
+        visitorName: { type: string }
+        artifactName: { type: [string, 'null'] }
+        questTitle: { type: [string, 'null'] }
+    VisitorRow:
+      type: object
+      properties:
+        progressId: { type: string }
+        visitorName: { type: string }
+        questId: { type: string }
+        questTitle: { type: string }
+        status: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+        solved: { type: integer }
+        total: { type: integer }
+        points: { type: integer }
+        hintsUsed: { type: integer }
+        startedAt: { type: string, format: date-time }
+        lastActivityAt: { type: string, format: date-time }
+    ReportListItem:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string, enum: [DAILY, CUSTOM] }
+        rangeFrom: { type: string, format: date }
+        rangeTo: { type: string, format: date }
+        status: { type: string, enum: [QUEUED, RUNNING, READY, FAILED] }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: [string, 'null'], format: date-time }
+        requestedBy:
+          oneOf: [{ type: 'null' }, { type: object, properties: { displayName: { type: string } } }]
     Report:
-      type: object
-      required: [id, periodStart, periodEnd, data, generatedAt]
-      properties:
-        id:
-          $ref: '#/components/schemas/BigId'
-        periodStart:
-          $ref: '#/components/schemas/IsoDate'
-        periodEnd:
-          $ref: '#/components/schemas/IsoDate'
-        generatedAt:
-          $ref: '#/components/schemas/Timestamp'
-        data:
-          type: object
-          required: [totals, topArtifacts, hardest]
+      allOf:
+        - $ref: '#/components/schemas/ReportListItem'
+        - type: object
           properties:
-            totals:
-              type: object
-              required: [scans, visitors, solved, hints]
-              properties:
-                scans:
-                  type: integer
-                visitors:
-                  type: integer
-                solved:
-                  type: integer
-                hints:
-                  type: integer
-                  description: Total hints used.
-            topArtifacts:
-              type: array
-              maxItems: 5
-              items:
-                type: object
-                required: [code, name, scans]
-                properties:
-                  code:
-                    type: string
-                  name:
-                    type: string
-                  scans:
-                    type: integer
-            hardest:
-              type: array
-              maxItems: 3
-              description: Steps with the highest attempts per solve.
-              items:
-                type: object
-                required: [title, attempts, solved]
-                properties:
-                  title:
-                    type: string
-                  attempts:
-                    type: integer
-                  solved:
-                    type: integer
-
-    # ---------- notifications
-    Notification:
+            result: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Overview' }] }
+            error: { type: [string, 'null'] }
+    DailyCount:
       type: object
-      required: [id, type, title, body, link, readAt, createdAt]
-      properties:
-        id:
-          $ref: '#/components/schemas/BigId'
-        type:
-          type: string
-          description: 'Values written by the API: quest_completed, report_ready.'
-        title:
-          type: string
-        body:
-          type: string
-        link:
-          type: [string, 'null']
-          description: In-app path, for example /dashboard/reports.
-        readAt:
-          oneOf:
-            - $ref: '#/components/schemas/Timestamp'
-            - type: 'null'
-        createdAt:
-          $ref: '#/components/schemas/Timestamp'
+      properties: { date: { type: string, format: date }, count: { type: integer } }
+
+security: []
+
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Health check (SELECT 1 and job queue)
+      responses:
+        '200':
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, enum: [ok] }
+                  db: { type: string, enum: [ok, error] }
+                  jobs: { type: string, enum: [ok, error] }
+                  uptimeSeconds: { type: integer }
+                  version: { type: string }
+                  time: { type: string, format: date-time }
+        '503': { description: A dependency is failing (same body with status error) }
+
+  /api/v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create a visitor account (always role VISITOR)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName, email, password]
+              properties:
+                displayName: { type: string, minLength: 2, maxLength: 40 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10, description: At least one letter and one number }
+      responses:
+        '201':
+          description: Created; sets the mq_refresh cookie
+          headers: { Set-Cookie: { schema: { type: string } } }
+          content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in (any role)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties: { email: { type: string, format: email }, password: { type: string } }
+      responses:
+        '200':
+          description: Signed in; sets the mq_refresh cookie
+          content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } }
+        '401': { description: 'INVALID_CREDENTIALS: "Email or password is incorrect"', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: ACCOUNT_DEACTIVATED, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotate the refresh token and get a new access token
+      security: [{ refreshCookie: [] }]
+      responses:
+        '200':
+          description: New access token; new mq_refresh cookie
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+        '401': { description: 'Missing, expired, revoked or reused (REFRESH_REUSED revokes the family)', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '403': { description: ORIGIN_NOT_ALLOWED, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the refresh token and clear the cookie
+      security: [{ refreshCookie: [] }]
+      responses:
+        '204': { description: Signed out }
+        '403': { description: ORIGIN_NOT_ALLOWED }
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      summary: Current user
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/museums:
+    get:
+      tags: [Museums]
+      summary: Active museums (search, city filter, sort, pagination)
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Name contains }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, -name, createdAt, -createdAt], default: name } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: Page of museums
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Museum' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/v1/museums/cities:
+    get:
+      tags: [Museums]
+      summary: Distinct cities of active museums
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: string } } } } } }
+  /api/v1/museums/{slug}:
+    get:
+      tags: [Museums]
+      summary: Museum details
+      parameters: [{ $ref: '#/components/parameters/slug' }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { museum: { $ref: '#/components/schemas/Museum' } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/museums/{slug}/quests:
+    get:
+      tags: [Museums]
+      summary: Published trails; with a visitor token each includes myStatus and mySolved
+      security: [{}, { bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/slug' }]
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/PublicQuest' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/museums/{slug}/leaderboard:
+    get:
+      tags: [Museums]
+      summary: Top explorers in this museum
+      parameters:
+        - $ref: '#/components/parameters/slug'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/LeaderboardEntry' } } } } } }
+  /api/v1/leaderboard:
+    get:
+      tags: [Museums]
+      summary: Global leaderboard (ties go to whoever reached the score first)
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [global], default: global } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+      responses:
+        '200':
+          description: OK
+          content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/LeaderboardEntry' } } } } } }
+
+  /api/v1/quests/{questId}/start:
+    post:
+      tags: [Gameplay]
+      summary: Start a trail (idempotent)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }]
+      responses:
+        '201': { $ref: '#/components/responses/StartResponse' }
+        '200': { $ref: '#/components/responses/StartResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Quest not published (QUEST_NOT_FOUND) }
+  /api/v1/me/progress:
+    get:
+      tags: [Gameplay]
+      summary: Points, rank, trails in progress and completed, badges, certificates
+      security: [{ bearer: [] }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/MyProgress' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/v1/me/quests/{questId}:
+    get:
+      tags: [Gameplay]
+      summary: Trail view with step states
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/TrailView' } } } }
+        '404': { description: Not started (QUEST_NOT_STARTED) }
+  /api/v1/me/quests/{questId}/steps/{stepId}:
+    get:
+      tags: [Gameplay]
+      summary: Riddle for one step (logs RIDDLE_OPENED once per visitor per step per day)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }, { $ref: '#/components/parameters/stepId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RiddleView' } } } }
+        '403': { description: STEP_LOCKED (no riddle text) or QUEST_UNPUBLISHED }
+        '404': { description: QUEST_NOT_STARTED or STEP_NOT_FOUND }
+  /api/v1/me/quests/{questId}/steps/{stepId}/hint:
+    post:
+      tags: [Gameplay]
+      summary: Reveal the hint (charged once; removes the 50-point bonus)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }, { $ref: '#/components/parameters/stepId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { hint: { type: string } } } } } }
+        '403': { description: STEP_LOCKED or QUEST_UNPUBLISHED }
+        '409': { description: STEP_ALREADY_SOLVED }
+  /api/v1/me/quests/{questId}/steps/{stepId}/answer:
+    post:
+      tags: [Gameplay]
+      summary: Answer a riddle with the artifact's name
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }, { $ref: '#/components/parameters/stepId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [answer], properties: { answer: { type: string, minLength: 1, maxLength: 80 } } }
+      responses:
+        '200': { description: CORRECT, CLOSE or WRONG, content: { application/json: { schema: { $ref: '#/components/schemas/AnswerResult' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { description: STEP_LOCKED or QUEST_UNPUBLISHED }
+        '409': { description: STEP_ALREADY_SOLVED }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/me/certificates/{code}:
+    get:
+      tags: [Gameplay]
+      summary: One of my certificates (for printing)
+      security: [{ bearer: [] }]
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { certificate: { $ref: '#/components/schemas/Certificate' } } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/staff/museums:
+    get:
+      tags: [Staff artifacts]
+      summary: Museums the curator runs (all for a super admin)
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { type: object, properties: { id: { type: string }, name: { type: string }, slug: { type: string }, city: { type: string } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/staff/museums/{museumId}/artifacts:
+    get:
+      tags: [Staff artifacts]
+      summary: Artifacts of a museum
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/museumId'
+        - { name: q, in: query, schema: { type: string } }
+        - { name: zone, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, -name, zone, -zone, createdAt, -createdAt] } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ArtifactListItem' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Staff artifacts]
+      summary: Create an artifact (free text is sanitized)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ArtifactInput' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { artifact: { $ref: '#/components/schemas/Artifact' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: DUPLICATE_NAME }
+  /api/v1/staff/museums/{museumId}/zones:
+    get:
+      tags: [Staff artifacts]
+      summary: Distinct zones (for the zone filter)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { type: string } } } } } } }
+  /api/v1/staff/artifacts/{artifactId}:
+    get:
+      tags: [Staff artifacts]
+      summary: Artifact with photos and accepted answers
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/artifactId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { artifact: { $ref: '#/components/schemas/Artifact' } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Staff artifacts]
+      summary: Update an artifact (any subset of ArtifactInput)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/artifactId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ArtifactInput' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { artifact: { $ref: '#/components/schemas/Artifact' } } } } } }
+        '409': { description: DUPLICATE_NAME }
+    delete:
+      tags: [Staff artifacts]
+      summary: Delete an artifact and its stored images
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/artifactId' }]
+      responses:
+        '204': { description: Deleted }
+        '409': { description: ARTIFACT_IN_USE (used in a trail step) }
+  /api/v1/staff/artifacts/{artifactId}/photos:
+    post:
+      tags: [Staff artifacts]
+      summary: Upload a photo (JPEG, PNG or WebP by magic bytes, max 5 MB) to Cloudinary
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/artifactId' }]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, altText]
+              properties:
+                file: { type: string, format: binary }
+                altText: { type: string, minLength: 3, maxLength: 200 }
+      responses:
+        '201': { description: Created (first photo becomes the cover), content: { application/json: { schema: { type: object, properties: { photo: { $ref: '#/components/schemas/StaffPhoto' } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/Unsupported' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/staff/artifacts/{artifactId}/photos/{photoId}:
+    parameters:
+      - $ref: '#/components/parameters/artifactId'
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [Staff artifacts]
+      summary: Set as cover and/or edit alt text
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { isCover: { type: boolean, const: true }, altText: { type: string } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { photo: { $ref: '#/components/schemas/StaffPhoto' } } } } } }
+    delete:
+      tags: [Staff artifacts]
+      summary: Delete a photo (also from Cloudinary)
+      security: [{ bearer: [] }]
+      responses:
+        '204': { description: Deleted }
+  /api/v1/staff/artifacts/{artifactId}/answers:
+    put:
+      tags: [Staff artifacts]
+      summary: Replace the accepted answers (1 to 20); normalized forms are stored
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/artifactId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [answers]
+              properties:
+                answers:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: object, required: [text, lang], properties: { text: { type: string, maxLength: 80 }, lang: { type: string, enum: [EN, AR] } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { answers: { type: array, items: { $ref: '#/components/schemas/AcceptedAnswer' } } } } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: DUPLICATE_ANSWER (two answers normalize to the same value) }
+  /api/v1/staff/artifacts/{artifactId}/answers/test:
+    post:
+      tags: [Staff artifacts]
+      summary: Test an answer with the gameplay matcher
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/artifactId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [answer], properties: { answer: { type: string } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { result: { type: string, enum: [CORRECT, CLOSE, WRONG] } } } } } }
+
+  /api/v1/staff/museums/{museumId}/quests:
+    get:
+      tags: [Staff quests]
+      summary: Trails of a museum
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/museumId'
+        - { name: status, in: query, schema: { type: string, enum: [DRAFT, PUBLISHED] } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: sort, in: query, schema: { type: string, enum: [title, -title, createdAt, -createdAt, updatedAt, -updatedAt], default: -updatedAt } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/StaffQuestListItem' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+    post:
+      tags: [Staff quests]
+      summary: Create a draft trail with its badge
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuestInput' } } } }
+      responses:
+        '201': { $ref: '#/components/responses/QuestResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/v1/staff/quests/{questId}:
+    parameters: [{ $ref: '#/components/parameters/questId' }]
+    get:
+      tags: [Staff quests]
+      summary: Trail with steps
+      security: [{ bearer: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/QuestResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Staff quests]
+      summary: Edit title, description, badge name
+      security: [{ bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/QuestInput' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/QuestResponse' }
+    delete:
+      tags: [Staff quests]
+      summary: Delete a draft that no visitor started
+      security: [{ bearer: [] }]
+      responses:
+        '204': { description: Deleted }
+        '409': { description: QUEST_NOT_DELETABLE }
+  /api/v1/staff/quests/{questId}/badge-image:
+    post:
+      tags: [Staff quests]
+      summary: Upload the badge image
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }]
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { badge: { $ref: '#/components/schemas/Badge' } } } } } }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/Unsupported' }
+  /api/v1/staff/quests/{questId}/steps:
+    put:
+      tags: [Staff quests]
+      summary: Replace the ordered steps (positions come from array order)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps]
+              properties:
+                steps:
+                  type: array
+                  maxItems: 40
+                  items:
+                    type: object
+                    required: [artifactId, riddle, hint]
+                    properties:
+                      artifactId: { type: string, format: uuid }
+                      riddle: { type: string, minLength: 20, maxLength: 600 }
+                      hint: { type: string, minLength: 5, maxLength: 200 }
+                      nextClue: { type: string, maxLength: 300 }
+      responses:
+        '200': { $ref: '#/components/responses/QuestResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { description: 'QUEST_IN_PROGRESS (published, visitors in progress, artifact list or order changed) or STEP_HAS_HISTORY' }
+  /api/v1/staff/quests/{questId}/publish:
+    post:
+      tags: [Staff quests]
+      summary: Publish (needs 3+ steps, riddles, hints, and answers on every artifact)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }]
+      responses:
+        '200': { $ref: '#/components/responses/QuestResponse' }
+        '400': { description: PUBLISH_REQUIREMENTS with details listing what is missing, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /api/v1/staff/quests/{questId}/unpublish:
+    post:
+      tags: [Staff quests]
+      summary: Unpublish (visitors keep progress but cannot open new steps)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/questId' }]
+      responses:
+        '200': { $ref: '#/components/responses/QuestResponse' }
+
+  /api/v1/staff/museums/{museumId}/overview:
+    get:
+      tags: [Staff analytics]
+      summary: Dashboard metrics (defaults to the last 30 days)
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/museumId'
+        - $ref: '#/components/parameters/from'
+        - $ref: '#/components/parameters/to'
+        - { name: questId, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Overview' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/staff/museums/{museumId}/activity-feed:
+    get:
+      tags: [Staff analytics]
+      summary: Latest events
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/museumId'
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { data: { type: array, items: { $ref: '#/components/schemas/FeedItem' } } } } } } }
+  /api/v1/staff/museums/{museumId}/visitors:
+    get:
+      tags: [Staff analytics]
+      summary: Visitor activity table
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/museumId'
+        - { name: questId, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { type: string, enum: [IN_PROGRESS, COMPLETED] } }
+        - { $ref: '#/components/parameters/from', description: Last activity on or after }
+        - { $ref: '#/components/parameters/to', description: Last activity on or before }
+        - { name: q, in: query, schema: { type: string }, description: Visitor name contains }
+        - { name: sort, in: query, schema: { type: string, enum: [visitorName, -visitorName, points, -points, solved, -solved, startedAt, -startedAt, lastActivityAt, -lastActivityAt], default: -lastActivityAt } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/VisitorRow' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+  /api/v1/staff/museums/{museumId}/reports:
+    get:
+      tags: [Reports]
+      summary: Reports of a museum
+      security: [{ bearer: [] }]
+      parameters:
+        - $ref: '#/components/parameters/museumId'
+        - { name: type, in: query, schema: { type: string, enum: [DAILY, CUSTOM] } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ReportListItem' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+    post:
+      tags: [Reports]
+      summary: Request a report; a report-generate job builds it in the background
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from, to]
+              properties:
+                from: { type: string, format: date }
+                to: { type: string, format: date, description: On or after from, at most 366 days later }
+      responses:
+        '202':
+          description: Queued
+          content:
+            application/json:
+              schema: { type: object, properties: { reportId: { type: string }, status: { type: string, const: QUEUED } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+  /api/v1/staff/reports/{reportId}:
+    get:
+      tags: [Reports]
+      summary: Report with its result
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/reportId' }]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { report: { $ref: '#/components/schemas/Report' } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/v1/staff/reports/{reportId}/download:
+    get:
+      tags: [Reports]
+      summary: CSV download
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/reportId' }]
+      responses:
+        '200': { description: CSV attachment, content: { text/csv: { schema: { type: string } } } }
+        '409': { description: REPORT_NOT_READY }
+
+  /api/v1/admin/stats:
+    get:
+      tags: [Admin]
+      summary: Platform totals and 30-day charts
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  totals:
+                    type: object
+                    properties:
+                      museums: { type: integer }
+                      visitors: { type: integer }
+                      curators: { type: integer }
+                      questsPublished: { type: integer }
+                      stepsSolved: { type: integer }
+                      questsCompleted: { type: integer }
+                  signupsPerDay: { type: array, items: { $ref: '#/components/schemas/DailyCount' } }
+                  solvesPerDay: { type: array, items: { $ref: '#/components/schemas/DailyCount' } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/v1/admin/jobs:
+    get:
+      tags: [Admin]
+      summary: Background job counts and the last 10 jobs
+      security: [{ bearer: [] }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queues:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, enum: [daily-report, report-generate] }
+                        created: { type: integer }
+                        active: { type: integer }
+                        completed: { type: integer }
+                        failed: { type: integer }
+                        retry: { type: integer }
+                  recent:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        state: { type: string }
+                        createdOn: { type: string, format: date-time }
+                        startedOn: { type: [string, 'null'], format: date-time }
+                        completedOn: { type: [string, 'null'], format: date-time }
+                        durationMs: { type: [integer, 'null'] }
+  /api/v1/admin/jobs/{jobId}/retry:
+    post:
+      tags: [Admin]
+      summary: Retry a failed job
+      security: [{ bearer: [] }]
+      parameters: [{ name: jobId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '200':
+          description: Retried
+          content:
+            application/json:
+              schema: { type: object, properties: { job: { type: object, properties: { id: { type: string }, queue: { type: string }, state: { type: string } } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { description: Job queue not running }
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      summary: Users (search, role and status filters)
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Name or email contains }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' } }
+        - { name: status, in: query, schema: { type: string, enum: [active, inactive] } }
+        - { name: sort, in: query, schema: { type: string, enum: [displayName, -displayName, email, -email, role, -role, createdAt, -createdAt], default: -createdAt } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/User' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+    post:
+      tags: [Admin]
+      summary: Create a staff account
+      security: [{ bearer: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [displayName, email, password, role]
+              properties:
+                displayName: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                role: { type: string, enum: [CURATOR, SUPER_ADMIN] }
+                museumIds: { type: array, items: { type: string, format: uuid }, description: CURATOR only }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } } } } }
+        '409': { description: EMAIL_TAKEN }
+  /api/v1/admin/users/{userId}/role:
+    patch:
+      tags: [Admin]
+      summary: Change role (revokes refresh tokens; museum assignments removed unless CURATOR)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/userId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [role], properties: { role: { $ref: '#/components/schemas/Role' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } } } } }
+        '409': { description: CANNOT_CHANGE_SELF }
+  /api/v1/admin/users/{userId}/status:
+    patch:
+      tags: [Admin]
+      summary: Activate or deactivate (deactivation revokes refresh tokens)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/userId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [isActive], properties: { isActive: { type: boolean } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { user: { $ref: '#/components/schemas/User' } } } } } }
+        '409': { description: CANNOT_CHANGE_SELF }
+  /api/v1/admin/museums:
+    get:
+      tags: [Admin]
+      summary: All museums including inactive
+      security: [{ bearer: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [active, inactive] } }
+        - { name: sort, in: query, schema: { type: string, enum: [name, -name, city, -city, createdAt, -createdAt], default: name } }
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/pageSize'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminMuseum' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+    post:
+      tags: [Admin]
+      summary: Create a museum
+      security: [{ bearer: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MuseumInput' } } } }
+      responses:
+        '201': { $ref: '#/components/responses/AdminMuseumResponse' }
+        '409': { description: SLUG_TAKEN }
+  /api/v1/admin/museums/{museumId}:
+    get:
+      tags: [Admin]
+      summary: One museum with its curators (used when an edit link points past the current page)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      responses:
+        '200': { $ref: '#/components/responses/AdminMuseumResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Admin]
+      summary: Update a museum (any subset, including isActive)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/MuseumInput' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminMuseumResponse' }
+        '409': { description: SLUG_TAKEN }
+  /api/v1/admin/museums/{museumId}/cover:
+    post:
+      tags: [Admin]
+      summary: Upload the cover photo
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, format: binary } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminMuseumResponse' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/Unsupported' }
+  /api/v1/admin/museums/{museumId}/curators:
+    put:
+      tags: [Admin]
+      summary: Replace the curators of a museum (each must have role CURATOR)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [userIds], properties: { userIds: { type: array, items: { type: string, format: uuid } } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/AdminMuseumResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }

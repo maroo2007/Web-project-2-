@@ -1,0 +1,49 @@
+name: Deploy
+
+# Runs after CI succeeds on main. Render deploys that commit by itself once the checks have
+# passed (autoDeployTrigger: checksPass in render.yaml), and Vercel deploys the client from
+# main through its Git integration. This job confirms the API came back healthy.
+# A Render deploy hook in the RENDER_DEPLOY_HOOK_URL secret is used too, if one is set.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-api:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API_URL: ${{ vars.API_URL || 'https://musequest-api.onrender.com' }}
+    steps:
+      - name: Trigger the Render deploy hook (optional)
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "No deploy hook set; Render deploys main after the checks pass."
+          else
+            curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL" > /dev/null
+            echo "Deploy hook called for ${{ github.event.workflow_run.head_sha }}"
+          fi
+
+      - name: Wait for /api/health
+        run: |
+          sleep 60
+          for i in $(seq 1 60); do
+            code=$(curl -s -o health.json -w '%{http_code}' --max-time 60 "$API_URL/api/health" || true)
+            if [ "$code" = "200" ]; then
+              cat health.json; echo
+              exit 0
+            fi
+            echo "Attempt $i: HTTP $code, retrying in 20s"
+            sleep 20
+          done
+          echo "Health check did not return 200"
+          exit 1

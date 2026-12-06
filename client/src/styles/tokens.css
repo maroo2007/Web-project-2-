@@ -1,98 +1,76 @@
-@font-face {
-  font-family: 'Bricolage Grotesque';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('/fonts/bricolage-grotesque-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Bricolage Grotesque';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('/fonts/bricolage-grotesque-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('/fonts/atkinson-hyperlegible-next-latin.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: 'Atkinson Hyperlegible Next';
-  font-style: normal;
-  font-weight: 200 800;
-  font-display: swap;
-  src: url('/fonts/atkinson-hyperlegible-next-latin-ext.woff2') format('woff2');
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-
+/* MuseQuest tokens. Gallery walls, one orange signal, artifacts on black. */
 :root {
-  /* Night sky: lapis lazuli, deepest at the bottom of the page */
-  --night-950: #040b1e;
-  --night-900: #06102a;
-  --night-850: #081633;
-  --night-800: #0c1d42;
-  --night-700: #132a5a;
-  --night-600: #1d3a75;
-  --night-line: #24407a;
+  /* surfaces */
+  --wall: #ffffff;
+  --sand: #fcf5f3;
+  --sand-2: #f4e9df;
+  --sand-3: #eadccd;
+  --night: #14110f;
+  --night-2: #221c17;
+  --night-3: #2f2720;
 
-  /* Gold of the sun disc and the painted stars */
-  --gold-300: #f3d58b;
-  --gold-400: #e3b85c;
-  --gold-500: #c99a3d;
-  --gold-ink: #1d1404;
+  /* ink */
+  --ink-strong: #2e251c;
+  --ink: #4d4033;
+  --ink-soft: #6e5e4f;
+  --ink-faint: #9c8d7e; /* decorative only, never body text on white */
+  --on-night: #f6efe7;
+  --on-night-soft: #cfc3b5;
 
-  /* Faience turquoise */
-  --faience-300: #6fdccf;
-  --faience-400: #2bb3a3;
-  --faience-600: #17766c;
+  /* signal */
+  --sun: #ea7200;
+  --sun-deep: #9e4b00; /* orange text on light grounds: 4.5:1 or more on every sand and wash */
+  --sun-wash: #fdebd9;
+  --on-sun: #2e251c;
 
-  /* Sandstone and papyrus */
-  --sand-100: #f6eedc;
-  --sand-200: #f1e4c8;
-  --sand-400: #c9a66b;
-  --stone-600: #8c6a3a;
+  /* state */
+  --ok: #1e7a4a;
+  --ok-wash: #e3f2e9;
+  --bad: #b3261e;
+  --bad-wash: #fbe7e5;
+  --warn: #8a5a00;
+  --warn-wash: #fdf1d6;
 
-  /* Text on the night ground (all >= 4.5:1 on --night-850) */
-  --text: var(--sand-100);
-  --text-soft: #c4cde3;
-  --text-muted: #9aa8c9;
+  --line: #e8dcd0;
+  --line-strong: #cdbba9;
+  --line-input: #8f7f6e; /* form field edges: 3:1 or more against white and sand */
+  --line-night: #3a3029;
 
-  /* States, set on top of the night palette */
-  --ok: #59d39c;
-  --warn: #f2b84b;
-  --danger: #ff8a80;
-
-  --font-display: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
+  /* type */
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Segoe UI', sans-serif;
   --font-body: 'Atkinson Hyperlegible Next', 'Segoe UI', system-ui, sans-serif;
+  --font-arabic: 'Segoe UI', 'Noto Kufi Arabic', 'Tahoma', sans-serif;
 
-  --step--1: clamp(0.83rem, 0.8rem + 0.15vw, 0.9rem);
-  --step-0: clamp(1rem, 0.96rem + 0.2vw, 1.08rem);
-  --step-1: clamp(1.2rem, 1.1rem + 0.45vw, 1.4rem);
-  --step-2: clamp(1.45rem, 1.25rem + 0.9vw, 1.95rem);
-  --step-3: clamp(1.8rem, 1.4rem + 1.8vw, 2.9rem);
-  --step-4: clamp(2.3rem, 1.6rem + 3.4vw, 4.5rem);
+  --step--1: clamp(0.82rem, 0.8rem + 0.1vw, 0.88rem);
+  --step-0: clamp(1rem, 0.97rem + 0.15vw, 1.075rem);
+  --step-1: clamp(1.18rem, 1.1rem + 0.35vw, 1.35rem);
+  --step-2: clamp(1.45rem, 1.3rem + 0.7vw, 1.85rem);
+  --step-3: clamp(1.85rem, 1.55rem + 1.4vw, 2.75rem);
+  --step-4: clamp(2.35rem, 1.8rem + 2.6vw, 4.1rem);
+  --step-5: clamp(2.9rem, 2rem + 4.2vw, 5.75rem);
 
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.5rem;
-  --space-6: 2rem;
-  --space-7: 3rem;
-  --space-8: 4.5rem;
-  --space-9: 7rem;
+  /* space (8px rhythm) */
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-5: 1.5rem;
+  --s-6: 2rem;
+  --s-7: 3rem;
+  --s-8: 4.5rem;
+  --s-9: 6.5rem;
 
-  --radius: 6px;
-  --radius-lg: 12px;
-  --shadow: 0 10px 30px -12px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.4);
+  --gutter: clamp(1rem, 0.5rem + 2.5vw, 3rem);
+  --max: 1240px;
+  --header-h: 72px;
+
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --header-h: 64px;
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --t-fast: 140ms;
+  --t-mid: 260ms;
+  --t-slow: 520ms;
 
-  color-scheme: dark;
+  --shadow-lift: 0 18px 40px -22px rgba(46, 37, 28, 0.45);
+  --shadow-pop: 0 24px 60px -20px rgba(20, 17, 15, 0.55);
+  --focus: 0 0 0 3px var(--wall), 0 0 0 5px var(--sun-deep);
 }

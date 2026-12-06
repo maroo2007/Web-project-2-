@@ -1,0 +1,772 @@
+{
+  "museum": "Grand Egyptian Museum (GEM), Giza",
+  "generated": "2026-12-03",
+  "matching_rules": [
+    "Lowercase, trim, remove punctuation and the words: the, king, queen, god, goddess, statue, of.",
+    "Treat 'ii' and '2', 'iii' and '3' as the same, and Ramses/Ramesses/Rameses as the same.",
+    "Arabic: remove diacritics and treat أ/إ/آ/ا as the same letter.",
+    "If the player gets the name right but the number wrong (Ramesses II on the Ramesses III stop), say 'Close, which one?' instead of 'Wrong'."
+  ],
+  "trails": [
+    {
+      "number": 1,
+      "title": "Welcome to the GEM",
+      "description": "Start outside under the floating obelisk and meet the giants of the Grand Hall.",
+      "stops": [
+        "hanging-obelisk",
+        "ramesses-ii-colossus",
+        "merneptah-column",
+        "heracleion-king",
+        "heracleion-queen"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Kings on the Stairs",
+      "description": "Climb the Grand Staircase from the Middle Kingdom to Rome, then meet the gods on the upper landings.",
+      "stops": [
+        "senusret-i-ten",
+        "senusret-iii",
+        "hatshepsut",
+        "thutmose-iii",
+        "akhenaten-head",
+        "amenhotep-iii",
+        "seti-i",
+        "ramesses-iii-standard",
+        "seti-ii-standard",
+        "caracalla",
+        "sekhmet",
+        "ptah",
+        "re-horakhty",
+        "anat",
+        "amenemhat-iii-sphinx"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "Galleries and the Boy King",
+      "description": "From the pyramid builders to Tutankhamun's tomb.",
+      "stops": [
+        "khafre",
+        "nefer-scribe",
+        "mut",
+        "tut-guardians",
+        "selket",
+        "anubis"
+      ]
+    }
+  ],
+  "stops": [
+    {
+      "id": "hanging-obelisk",
+      "trail": 1,
+      "zone": "Entrance plaza (outside)",
+      "answer": "The Hanging Obelisk",
+      "accept": [
+        "hanging obelisk",
+        "obelisk",
+        "obelisk of ramesses ii",
+        "obelisk of ramses ii",
+        "المسلة المعلقة",
+        "المسلة",
+        "مسلة"
+      ],
+      "riddle": "Most of my kind stand on the ground. I float above it on four columns, and you can walk right underneath me. Look down through the glass at my base and you'll see a king's name that stayed hidden for thousands of years. What am I?",
+      "hint": "I'm a tall, pointed stone pillar that came here from Tanis in the Delta.",
+      "facts": "Pink granite, about 16 m tall and about 87 tons. Made for Ramesses II and brought from Tanis (San el-Hagar, Sharqia), where it lay broken in two. His cartouche on the base is shown under a glass floor.",
+      "sources": [
+        {
+          "title": "Scientific Reports (2023), the world's first elevated obelisk",
+          "url": "https://www.nature.com/articles/s41598-023-29092-z"
+        },
+        {
+          "title": "My Egypt Travel, top artifacts beyond Tutankhamun",
+          "url": "https://www.myegypttravel.com/egypt-travel-tips-expert-advice-essential-guides/top-10-must-see-artifacts-at-the-grand-egyptian-museum-beyond-tutankhamun/"
+        },
+        {
+          "title": "The Past, visiting the GEM main galleries",
+          "url": "https://the-past.com/review/travel/the-grand-egyptian-museum-visiting-the-main-galleries/"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "ramesses-ii-colossus",
+      "trail": 1,
+      "zone": "Grand Hall (atrium)",
+      "answer": "Ramesses II",
+      "accept": [
+        "ramesses ii",
+        "ramses ii",
+        "rameses ii",
+        "ramesses",
+        "ramses",
+        "ramses the great",
+        "ramesses the great",
+        "رمسيس الثاني",
+        "رمسيس"
+      ],
+      "riddle": "I was found in six pieces at Memphis in 1820. In 1955 they put me back together and stood me in front of Cairo's main train station, and that square still carries my name. In 2006 I crossed the city standing up on two trucks, and this museum was built around me. Who am I?",
+      "hint": "The square in front of Ramses railway station is named after me.",
+      "facts": "Red granite, about 11 m tall, about 83 tons, around 3,200 years old. Found at Mit Rahina (ancient Memphis), moved to Bab al-Hadid / Ramses Square, then to Giza in 2006, then into the GEM atrium in January 2018.",
+      "sources": [
+        {
+          "title": "National Geographic, moving the Ramses colossus",
+          "url": "https://www.nationalgeographic.com/history/article/colossus-ramses-statue-move-cairo-egypt-museum"
+        },
+        {
+          "title": "Wikipedia, Statue of Ramesses II",
+          "url": "https://en.wikipedia.org/wiki/Statue_of_Ramesses_II"
+        },
+        {
+          "title": "Wikipedia, Grand Egyptian Museum",
+          "url": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "merneptah-column",
+      "trail": 1,
+      "zone": "Grand Hall",
+      "answer": "Merneptah",
+      "accept": [
+        "merneptah",
+        "merenptah",
+        "mernptah",
+        "مرنبتاح",
+        "مرنپتاح"
+      ],
+      "riddle": "My father ruled for 66 years and had so many sons that I was only number thirteen, yet I'm the one who became king. This pink granite column from Heliopolis celebrates my win over the Libyans. Who am I?",
+      "hint": "My father is the giant standing in this hall. My name starts with Mer-.",
+      "facts": "Victory column of Merneptah, pink granite, 5.6 m tall, from Heliopolis. It stood at the Cairo Citadel before moving to the GEM.",
+      "sources": [
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "heracleion-king",
+      "trail": 1,
+      "zone": "Grand Hall",
+      "answer": "Ptolemy II",
+      "accept": [
+        "ptolemy ii",
+        "ptolemy",
+        "ptolemy philadelphus",
+        "ptolemy ii philadelphus",
+        "بطليموس الثاني",
+        "بطليموس"
+      ],
+      "riddle": "I spent more than a thousand years under the sea off Abu Qir, until divers pulled me out of the sunken city of Thonis-Heracleion in 2000. Nothing carved on me says who I am, but the experts' best guess is the Greek-blooded king of Egypt who married his own sister. Who am I?",
+      "hint": "My family came to power after Alexander the Great died. My name starts with Ptol-.",
+      "facts": "Granite, about 5 m tall, no inscription. Found in Abu Qir Bay about 6.5 km off Alexandria by Franck Goddio's team (IEASM) with the Egyptian ministry. Toured Europe and the US from 2016. Probably Ptolemy II Philadelphus.",
+      "sources": [
+        {
+          "title": "Egypt Today, two royal statues placed at the GEM",
+          "url": "https://www.egypttoday.com/Article/4/91289/Two-royal-statues-placed-in-GEM's-Great-Staircase"
+        },
+        {
+          "title": "Hilti Foundation, Thonis-Heracleion statues at the GEM",
+          "url": "https://hiltifoundation.org/stories/goddios-finds-on-display-gem"
+        },
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "heracleion-queen",
+      "trail": 1,
+      "zone": "Grand Hall",
+      "answer": "Arsinoe II",
+      "accept": [
+        "arsinoe ii",
+        "arsinoe",
+        "arsinoë",
+        "arsinoe ii philadelphus",
+        "أرسينوي الثانية",
+        "أرسينوي",
+        "ارسينوي"
+      ],
+      "riddle": "I came out of the sea next to my husband, who was also my brother. On my head: a sun disk, two feathers and two cow horns, the crown of the goddess Isis. My left foot steps forward under a dress so thin you can see through it. Who am I?",
+      "hint": "Look at the queen next to Ptolemy II. My name starts with Ars-.",
+      "facts": "Granite, about 4.9 m tall, from Thonis-Heracleion. Shown dressed as Isis. Probably Arsinoe II, who was worshipped as a protector of sailors.",
+      "sources": [
+        {
+          "title": "Egypt Today, two royal statues placed at the GEM",
+          "url": "https://www.egypttoday.com/Article/4/91289/Two-royal-statues-placed-in-GEM's-Great-Staircase"
+        },
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "senusret-i-ten",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Senusret I",
+      "accept": [
+        "senusret i",
+        "senwosret i",
+        "sesostris i",
+        "senusert i",
+        "سنوسرت الأول",
+        "سنوسرت"
+      ],
+      "riddle": "Count me: there are ten of me here, all seated, all the same young king, set out in a triangle of four, three, two and one. Diggers found all ten together in a pit by my pyramid temple at Lisht in 1894. Who am I?",
+      "hint": "Middle Kingdom, and I'm the first king with this name.",
+      "facts": "Ten seated limestone statues, each a little different. Found at Lisht in 1894, moved to the Tahrir museum in 1895 and to the GEM in May 2020.",
+      "sources": [
+        {
+          "title": "Egypt Today, GEM receives 10 statues of Senusret I",
+          "url": "https://www.egypttoday.com/Article/4/87891/Grand-Egyptian-Museum-receives-346-artefacts-including-10-statues-of"
+        },
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "My Egypt Travel, top artifacts beyond Tutankhamun",
+          "url": "https://www.myegypttravel.com/egypt-travel-tips-expert-advice-essential-guides/top-10-must-see-artifacts-at-the-grand-egyptian-museum-beyond-tutankhamun/"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "senusret-iii",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Senusret III",
+      "accept": [
+        "senusret iii",
+        "senwosret iii",
+        "sesostris iii",
+        "senusert iii",
+        "سنوسرت الثالث"
+      ],
+      "riddle": "Find the king standing between two giants who sit. My portraits are famous for a tired face with heavy eyelids, and I pushed Egypt's border far south into Nubia. Who am I?",
+      "hint": "Same family name as the ten statues near me, but I'm number three.",
+      "facts": "Standing statue of Senusret III placed between a colossal seated pair of a late Middle Kingdom king (Senusret III or Amenemhat IV). Ramesses II later took that pair for himself, and Merneptah's cartouches are on it.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "hatshepsut",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Hatshepsut",
+      "accept": [
+        "hatshepsut",
+        "hatshepset",
+        "hatchepsut",
+        "حتشبسوت"
+      ],
+      "riddle": "I was a woman who ruled Egypt as king, so my sculptors gave me a king's kilt and a false beard. After I died someone tried to wipe me out of history, and one of my statues on these stairs now carries his name. Who am I?",
+      "hint": "My temple is cut into the cliffs at Deir el-Bahari in Luxor.",
+      "facts": "18th Dynasty, ruled around 1470 BCE. Her statue stands on a tall plinth so its headdress rises above Thutmose III's. A statue next to it was carved for her and later reinscribed for Thutmose III.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "National Geographic, 5 highlights of the GEM",
+          "url": "https://www.nationalgeographic.com/travel/article/highlights-of-egypts-new-grand-egyptian-museum"
+        },
+        {
+          "title": "My Egypt Travel, top artifacts beyond Tutankhamun",
+          "url": "https://www.myegypttravel.com/egypt-travel-tips-expert-advice-essential-guides/top-10-must-see-artifacts-at-the-grand-egyptian-museum-beyond-tutankhamun/"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "thutmose-iii",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Thutmose III",
+      "accept": [
+        "thutmose iii",
+        "tuthmosis iii",
+        "thutmosis iii",
+        "thutmose",
+        "تحتمس الثالث",
+        "تحتمس"
+      ],
+      "riddle": "I was a little boy when I became king, so my stepmother ruled beside me for about twenty years. Then I became Egypt's greatest general. You'll find me seated here, and also on a statue that was first made for her. Who am I?",
+      "hint": "My stepmother is Hatshepsut. My name starts with Thut-.",
+      "facts": "Seated statue on the right side of the staircase, plus a statue first carved for Hatshepsut and reinscribed for him.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "akhenaten-head",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Akhenaten",
+      "accept": [
+        "akhenaten",
+        "akhenaton",
+        "amenhotep iv",
+        "ikhnaton",
+        "إخناتون",
+        "اخناتون"
+      ],
+      "riddle": "Long face, long chin, full lips. I pushed aside Egypt's many gods for a single sun disk and moved the capital to a brand-new city in the desert. Only my giant head is here, lit from below. Who am I?",
+      "hint": "My city was Amarna, and my wife was Nefertiti.",
+      "facts": "Colossal head of Akhenaten, set apart from the other royal statues on the staircase and lit by LEDs from below.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "The Past, visiting the GEM main galleries",
+          "url": "https://the-past.com/review/travel/the-grand-egyptian-museum-visiting-the-main-galleries/"
+        },
+        {
+          "title": "Cairo 360, the GEM staircase",
+          "url": "https://www.cairo360.com/article/arts-culture/aligning-with-royal-demands-a-voyage-through-the-grand-egyptian-museums-staircase/"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "amenhotep-iii",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Amenhotep III",
+      "accept": [
+        "amenhotep iii",
+        "amenophis iii",
+        "amenhotep",
+        "أمنحتب الثالث",
+        "امنحتب الثالث"
+      ],
+      "riddle": "I sit here in black granite. I was Akhenaten's father, and the two huge seated giants that tourists in Luxor call the Colossi of Memnon are really me, guarding what's left of my temple. Who am I?",
+      "hint": "Amen-something, the third. My wife was Queen Tiye.",
+      "facts": "Black granite seated statue on the staircase. His mortuary temple was at Kom el-Hetan on Luxor's west bank.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "Cairo 360, the GEM staircase",
+          "url": "https://www.cairo360.com/article/arts-culture/aligning-with-royal-demands-a-voyage-through-the-grand-egyptian-museums-staircase/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "seti-i",
+      "trail": 2,
+      "zone": "Grand Staircase",
+      "answer": "Seti I",
+      "accept": [
+        "seti i",
+        "sethi i",
+        "seti",
+        "sethos i",
+        "سيتي الأول",
+        "سيتي"
+      ],
+      "riddle": "I'm carved in pink granite here. My tomb is the longest in the Valley of the Kings and one of the most beautifully painted, and my son grew up to be the giant waiting for you in the Grand Hall. Who am I?",
+      "hint": "My son is Ramesses II.",
+      "facts": "Pink granite statue of Seti I in the staircase's royal section.",
+      "sources": [
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        },
+        {
+          "title": "Cairo 360, the GEM staircase",
+          "url": "https://www.cairo360.com/article/arts-culture/aligning-with-royal-demands-a-voyage-through-the-grand-egyptian-museums-staircase/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "ramesses-iii-standard",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Ramesses III",
+      "accept": [
+        "ramesses iii",
+        "ramses iii",
+        "rameses iii",
+        "رمسيس الثالث"
+      ],
+      "riddle": "I'm holding a tall pole topped with a god's emblem. In my reign I beat back the Sea Peoples, and later some of the women and officials of my own palace plotted to kill me. Who am I?",
+      "hint": "Same name as the giant in the Grand Hall, but I'm number three.",
+      "facts": "One of three Ramesside standard-bearer statues on the staircase (with Merneptah and Seti II).",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "seti-ii-standard",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Seti II",
+      "accept": [
+        "seti ii",
+        "sethi ii",
+        "sethos ii",
+        "سيتي الثاني"
+      ],
+      "riddle": "I'm a standard bearer too, but this statue was first made for a rival called Amenmesse. I had my name carved on it afterwards. My father was Merneptah and my grandfather was Ramesses II. Who am I?",
+      "hint": "I share my name with Ramesses II's father, but I'm number two.",
+      "facts": "Standard-bearer statue at the front of the group, usurped from Amenmesse.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "caracalla",
+      "trail": 2,
+      "zone": "Grand Staircase, royal image section",
+      "answer": "Caracalla",
+      "accept": [
+        "caracalla",
+        "emperor caracalla",
+        "كاراكلا",
+        "كركلا"
+      ],
+      "riddle": "I wasn't Egyptian, and I never wore this crown in real life. I was a Roman emperor, but here they carved me as a pharaoh. In Rome you can still visit the huge public baths with my name on them. Who am I?",
+      "hint": "The latest king on the staircase. My name starts with Car-.",
+      "facts": "Statue of the Roman emperor Caracalla (ruled 198 to 217 CE) shown as a pharaoh.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "sekhmet",
+      "trail": 2,
+      "zone": "Grand Staircase, king and the gods section",
+      "answer": "Sekhmet",
+      "accept": [
+        "sekhmet",
+        "sakhmet",
+        "sachmet",
+        "سخمت"
+      ],
+      "riddle": "Woman's body, lioness's head. When Ra got angry with people he sent me to punish them, and the only way to stop me was to get me drunk on beer dyed red like blood. Here I sit between two statues of my husband. Who am I?",
+      "hint": "Goddess of war and of healing, wife of Ptah.",
+      "facts": "Seated granite Sekhmet between two colossal Ptah statues. A second seated Sekhmet from Kom el-Hetan stands behind the second landing.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "Cairo 360, the GEM staircase",
+          "url": "https://www.cairo360.com/article/arts-culture/aligning-with-royal-demands-a-voyage-through-the-grand-egyptian-museums-staircase/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "ptah",
+      "trail": 2,
+      "zone": "Grand Staircase, king and the gods section",
+      "answer": "Ptah",
+      "accept": [
+        "ptah",
+        "بتاح"
+      ],
+      "riddle": "I'm the god of Memphis and the patron of builders and craftsmen. I wear a tight skullcap and hold a staff, and there are two of me here with my lioness wife sitting between us. Who am I?",
+      "hint": "Four letters, starts with P.",
+      "facts": "Two colossal Ptah statues from Memphis (Mit Rahina). The Egyptian Gazette also mentions a sandstone Ptah.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        },
+        {
+          "title": "Cairo 360, the GEM staircase",
+          "url": "https://www.cairo360.com/article/arts-culture/aligning-with-royal-demands-a-voyage-through-the-grand-egyptian-museums-staircase/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "re-horakhty",
+      "trail": 2,
+      "zone": "Grand Staircase, king and the gods section",
+      "answer": "Re-Horakhty",
+      "accept": [
+        "re-horakhty",
+        "ra-horakhty",
+        "re horakhty",
+        "ra horakhty",
+        "rehorakhty",
+        "raharakhty",
+        "horakhty",
+        "رع حور آختي",
+        "رع حور اختي"
+      ],
+      "riddle": "I'm the sun god in falcon form, and my name means 'Ra, Horus of the two horizons'. In this pair statue from Kom el-Hetan I share the stone with Amenhotep III. Who am I?",
+      "hint": "My name joins Ra and Horus.",
+      "facts": "Pair statue of Amenhotep III and Re-Horakhty from Kom el-Hetan.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        },
+        {
+          "title": "Cairo 360, the GEM staircase",
+          "url": "https://www.cairo360.com/article/arts-culture/aligning-with-royal-demands-a-voyage-through-the-grand-egyptian-museums-staircase/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "anat",
+      "trail": 2,
+      "zone": "Grand Staircase, king and the gods section",
+      "answer": "Anat",
+      "accept": [
+        "anat",
+        "anath",
+        "عنات"
+      ],
+      "riddle": "I'm a warrior goddess who came to Egypt from Canaan and Syria. Ramesses II liked me so much that he named one of his daughters 'daughter of me'. Here I sit beside him in a pair statue from Tanis. Who am I?",
+      "hint": "His daughter was called Bint-...",
+      "facts": "Pair statue of Ramesses II and the goddess Anat from Tanis. His daughter Bintanat's name means 'daughter of Anat'.",
+      "sources": [
+        {
+          "title": "Hannah Pethen, Grand Staircase review (2024)",
+          "url": "https://hannahpethen.com/2024/03/28/grand-egyptian-museum-grand-staircase-review/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "amenemhat-iii-sphinx",
+      "trail": 2,
+      "zone": "Grand Staircase",
+      "answer": "Amenemhat III",
+      "accept": [
+        "amenemhat iii",
+        "amenemhet iii",
+        "amenemes iii",
+        "أمنمحات الثالث",
+        "امنمحات الثالث"
+      ],
+      "riddle": "Lion's body, king's face, all cut from one block of black granite. My pyramid temple at Hawara had so many rooms that Greek visitors called it the Labyrinth. Who am I?",
+      "hint": "Middle Kingdom, Amen-em-something, the third.",
+      "facts": "Black granite sphinx of Amenemhat III, carved from a single block.",
+      "sources": [
+        {
+          "title": "My Egypt Travel, top artifacts beyond Tutankhamun",
+          "url": "https://www.myegypttravel.com/egypt-travel-tips-expert-advice-essential-guides/top-10-must-see-artifacts-at-the-grand-egyptian-museum-beyond-tutankhamun/"
+        },
+        {
+          "title": "Egyptian Gazette, GEM's epic journey part 3",
+          "url": "https://egyptian-gazette.com/egypt/gems-epic-journey-part-3-of-6-majestic-welcome-from-king-ramses-ii/"
+        },
+        {
+          "title": "Wikipedia, Grand Egyptian Museum",
+          "url": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "khafre",
+      "trail": 3,
+      "zone": "Main galleries, Old Kingdom",
+      "answer": "Khafre",
+      "accept": [
+        "khafre",
+        "khafra",
+        "chephren",
+        "khephren",
+        "خفرع"
+      ],
+      "riddle": "My statues here have lost their heads. They came from the valley temple next to my pyramid, the second biggest at Giza, and a lot of people think the Great Sphinx was given my face. Who am I?",
+      "hint": "My father was Khufu.",
+      "facts": "Headless statues of Khafre from his valley temple at Giza.",
+      "sources": [
+        {
+          "title": "Wikipedia, Grand Egyptian Museum",
+          "url": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "nefer-scribe",
+      "trail": 3,
+      "zone": "Main galleries, Old Kingdom",
+      "answer": "Nefer",
+      "accept": [
+        "nefer",
+        "scribe nefer",
+        "the scribe nefer",
+        "نفر"
+      ],
+      "riddle": "I'm no king, just a scribe from Abusir in the 5th Dynasty. I sit cross-legged with a papyrus open on my lap and my eyes wide open. My name means 'good' or 'beautiful'. Who am I?",
+      "hint": "A short name, five letters, starts with N.",
+      "facts": "Small painted limestone seated scribe from Abusir, 5th Dynasty (around 2450 to 2325 BCE).",
+      "sources": [
+        {
+          "title": "Al Majalla, the GEM: ancient answers",
+          "url": "https://en.majalla.com/node/328065/culture-social-affairs/grand-egyptian-museum-ancient-answers-contemporary-questions"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "mut",
+      "trail": 3,
+      "zone": "Main galleries, New Kingdom",
+      "answer": "Mut",
+      "accept": [
+        "mut",
+        "goddess mut",
+        "amun and mut",
+        "موت"
+      ],
+      "riddle": "I sit on a big throne beside my husband Amun, one hand on my knee and the other resting on him. We were found smashed at Karnak and pieced back together. Who am I?",
+      "hint": "Three letters. My name means 'mother'.",
+      "facts": "Monumental dyad of Amun and Mut from Karnak. A dyad of the pair inscribed for Horemheb was rebuilt from 79 fragments; check that this is the same piece before quoting the number.",
+      "sources": [
+        {
+          "title": "Wikipedia, Grand Egyptian Museum",
+          "url": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum"
+        },
+        {
+          "title": "Egypt Museum, statues of Amun and Mut",
+          "url": "https://egypt-museum.com/statues-of-amun-and-mut/"
+        }
+      ],
+      "confidence": "check"
+    },
+    {
+      "id": "tut-guardians",
+      "trail": 3,
+      "zone": "Tutankhamun galleries",
+      "answer": "Tutankhamun",
+      "accept": [
+        "tutankhamun",
+        "tutankhamen",
+        "tutankhamon",
+        "king tut",
+        "tut",
+        "توت عنخ آمون",
+        "توت عنخ امون",
+        "توت"
+      ],
+      "riddle": "Two of me stood guard face to face at the door of my burial chamber, each as tall as a man, with black skin and gold clothes. The black isn't my real skin, it's the color of the Nile's soil and of being reborn. Howard Carter found us in 1922. Who am I?",
+      "hint": "The boy king with the golden mask.",
+      "facts": "Two life-size guardian (ka) statues, wood coated in black resin and gilded, about 1.92 m tall. One wears the nemes headcloth and one the khat. They hold a mace and a staff and were found wrapped in linen.",
+      "sources": [
+        {
+          "title": "Egyptian Museum Cairo, Ka statue of Tutankhamun",
+          "url": "https://egyptianmuseumcairo.eg/artefacts/statue-of-the-ka-of-tutankhamun"
+        },
+        {
+          "title": "Egypt Day Tours, Tutankhamun collection at the GEM",
+          "url": "https://egyptdaytours.com/tutankhamun-collection-gem/"
+        },
+        {
+          "title": "Wikipedia, Grand Egyptian Museum",
+          "url": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "selket",
+      "trail": 3,
+      "zone": "Tutankhamun galleries",
+      "answer": "Selket",
+      "accept": [
+        "selket",
+        "serket",
+        "selqet",
+        "serqet",
+        "سرقت",
+        "سلكت"
+      ],
+      "riddle": "Four golden goddesses stand around the young king's canopic shrine with their arms spread out to protect his organs. I'm the one with a scorpion on my head. Who am I?",
+      "hint": "My sisters here are Isis, Nephthys and Neith.",
+      "facts": "Four gilded goddesses (Isis, Nephthys, Neith and Selket) around Tutankhamun's canopic shrine.",
+      "sources": [
+        {
+          "title": "Egypt Day Tours, Tutankhamun collection at the GEM",
+          "url": "https://egyptdaytours.com/tutankhamun-collection-gem/"
+        }
+      ],
+      "confidence": "high"
+    },
+    {
+      "id": "anubis",
+      "trail": 3,
+      "zone": "Tutankhamun galleries",
+      "answer": "Anubis",
+      "accept": [
+        "anubis",
+        "inpu",
+        "anpu",
+        "أنوبيس",
+        "انوبيس"
+      ],
+      "riddle": "I'm a black jackal lying on top of a gilded chest, ears up, eyes made of calcite and obsidian, claws of silver. I guarded the treasury of a boy king's tomb. Who am I?",
+      "hint": "God of embalming and of the dead, with a dog's head.",
+      "facts": "The Anubis Shrine from KV62, wood with gold leaf, the jackal about 60 cm high, carried on poles like a sledge. It was in the Tahrir museum (JE 61444) before the Tutankhamun move, so confirm it is on show at the GEM.",
+      "sources": [
+        {
+          "title": "Wikipedia, Anubis Shrine",
+          "url": "https://en.wikipedia.org/wiki/Anubis_Shrine"
+        },
+        {
+          "title": "Wikipedia, Grand Egyptian Museum",
+          "url": "https://en.wikipedia.org/wiki/Grand_Egyptian_Museum"
+        }
+      ],
+      "confidence": "check"
+    }
+  ]
+}

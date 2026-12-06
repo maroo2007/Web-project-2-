@@ -13,3 +13,8 @@ example/
 .impeccable/questions/
 .impeccable/config.local.json
 server/uploads/
+server/.pgdata/
+.claude/
+playwright-report/
+test-results/
+docs/report/.rendered.html

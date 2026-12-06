@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MuseQuest: Technical Report</title>
+<style>
+  @page { size: A4; margin: 18mm 17mm 20mm; }
+  :root { --ink: #2e251c; --soft: #5f5144; --line: #dccab8; --sun: #9e4b00; --wash: #fcf5f3; }
+  * { box-sizing: border-box; }
+  body { font: 10.5pt/1.55 "Segoe UI", system-ui, sans-serif; color: var(--ink); margin: 0; }
+  h1, h2, h3 { font-family: "Segoe UI Semibold", "Segoe UI", sans-serif; line-height: 1.2; }
+  h1 { font-size: 26pt; margin: 0 0 6pt; }
+  h2 { font-size: 15pt; margin: 22pt 0 8pt; padding-top: 6pt; border-top: 2px solid var(--sun); break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 14pt 0 4pt; break-after: avoid; }
+  p, li { orphans: 3; widows: 3; }
+  ul { padding-left: 16pt; margin: 4pt 0 8pt; }
+  li { margin: 2pt 0; }
+  code { font: 9pt Consolas, monospace; background: var(--wash); padding: 0 3px; }
+  table { width: 100%; border-collapse: collapse; margin: 6pt 0 10pt; font-size: 9.3pt; break-inside: auto; }
+  th, td { text-align: left; vertical-align: top; padding: 4pt 6pt; border-bottom: 1px solid var(--line); }
+  th { background: var(--wash); font-weight: 600; }
+  tr { break-inside: avoid; }
+  .cover { height: 245mm; display: flex; flex-direction: column; justify-content: space-between; break-after: page; }
+  .kicker { color: var(--sun); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; font-size: 9pt; }
+  .lead { font-size: 13pt; color: var(--soft); max-width: 140mm; }
+  .meta td { border: 0; padding: 2pt 10pt 2pt 0; font-size: 10pt; }
+  .meta td:first-child { color: var(--soft); width: 42mm; }
+  .fig { margin: 8pt 0 12pt; padding: 8pt; border: 1px solid var(--line); break-inside: avoid; text-align: center; }
+  .fig figcaption { font-size: 9pt; color: var(--soft); margin-top: 6pt; }
+  .fig .mermaid svg { max-width: 100%; height: auto; }
+  @page erd { size: A4 landscape; }
+  .erd { page: erd; border: 0; }
+  .erd .mermaid svg { max-height: 160mm; }
+  .page-break { break-before: page; }
+  .toc li { margin: 1pt 0; }
+</style>
+</head>
+<body>
+
+<section class="cover">
+  <div>
+    <p class="kicker">Web Programming capstone · Final technical report</p>
+    <h1>MuseQuest</h1>
+    <p class="lead">Read the riddle. Find the statue. Discover the museum. A full-stack web application that turns a museum visit into a trail of riddles.</p>
+  </div>
+  <div>
+    <table class="meta">
+      <tr><td>Course</td><td>Full-Stack Web Programming Capstone (Level 3)</td></tr>
+      <tr><td>Team</td><td>{{TEAM}}</td></tr>
+      <tr><td>Repository</td><td>{{REPO}}</td></tr>
+      <tr><td>Live site</td><td>{{SITE}}</td></tr>
+      <tr><td>API</td><td>{{API}}</td></tr>
+      <tr><td>Date</td><td>{{DATE}}</td></tr>
+    </table>
+    <h3>Contents</h3>
+    <ol class="toc">
+      <li>Problem and scope</li>
+      <li>System architecture</li>
+      <li>Data model</li>
+      <li>API design</li>
+      <li>Authentication, roles and security</li>
+      <li>Advanced workflows</li>
+      <li>Frontend</li>
+      <li>Testing</li>
+      <li>Deployment and DevOps</li>
+      <li>Requirements traceability</li>
+      <li>Trade-offs, limits and next steps</li>
+    </ol>
+  </div>
+</section>
+
+<h2>1. Problem and scope</h2>
+<p>Large museums are hard to take in on a first visit. The Grand Egyptian Museum alone shows thousands of objects, and most visitors walk past the ones with the best stories. MuseQuest gives them a reason to stop and look: a trail of riddles, each describing one statue and naming the zone it stands in. The visitor walks there, finds it and types its name. A right answer reveals a fact and opens the next step. Finished trails earn points, a badge, a place on a live leaderboard and a printable certificate.</p>
+<p>Three kinds of people use the system, and each has its own part of the site:</p>
+<ul>
+  <li><b>Visitors</b> sign up, play trails, use hints, and follow their progress, badges and certificates.</li>
+  <li><b>Curators (staff)</b> run one or more museums: they manage artifacts and their photos and accepted answers, build and publish trails, watch visitor activity live, and request engagement reports.</li>
+  <li><b>The super admin</b> runs the platform: museums, staff accounts and roles, curator assignments, platform totals and the background job queue.</li>
+</ul>
+<p>The launch content is the Grand Egyptian Museum (26 artifacts on 3 trails) plus a smaller demo trail at the Egyptian Museum in Tahrir. The full requirements are in <code>docs/SRS.md</code>, and low-fidelity wireframes for all 17 pages are in <code>docs/wireframes.md</code>.</p>
+
+<h2>2. System architecture</h2>
+<figure class="fig">
+  <pre class="mermaid">{{ARCH}}</pre>
+  <figcaption>Figure 1. Deployed architecture.</figcaption>
+</figure>
+<p>The system is a TypeScript monorepo with three npm workspaces:</p>
+<ul>
+  <li><code>client</code>: a React 18 single-page app built with Vite and hosted on Vercel.</li>
+  <li><code>server</code>: one Node.js process on Render that runs the Express REST API, the Socket.IO server and the pg-boss job workers.</li>
+  <li><code>shared</code>: the Zod schemas that both sides use, so a form and the endpoint behind it validate the same input with the same rules and messages.</li>
+</ul>
+<p>Managed PostgreSQL on Supabase holds both the application tables and the pg-boss queue. Images go to Cloudinary.</p>
+<h3>Why these choices</h3>
+<table>
+  <tr><th>Decision</th><th>Reason</th><th>What it costs</th></tr>
+  <tr><td>One server process for API, sockets and jobs</td><td>One deploy, one set of logs, and the job worker can emit socket events directly. It fits the free hosting tier.</td><td>Jobs and requests share CPU. The queue lives in Postgres, so splitting the worker into its own service later needs no code change.</td></tr>
+  <tr><td>pg-boss instead of Redis queues</td><td>The queue lives in the database we already run, so retries, scheduling and job history need no extra service.</td><td>Lower throughput than Redis, which this workload does not need.</td></tr>
+  <tr><td>Prisma ORM</td><td>Typed queries, migrations and parameterised SQL by default. Complex analytics use tagged <code>$queryRaw</code> templates, which are still parameterised.</td><td>Some SQL (CTEs, window functions) is written by hand.</td></tr>
+  <tr><td>JWT access token in memory, refresh token in an httpOnly cookie</td><td>The access token never touches storage that scripts can read. The refresh cookie rotates on every use, and reusing an old one is detected.</td><td>A page reload needs one refresh call. The client tracks a "had a session" hint so signed-out visitors don't make that call.</td></tr>
+  <tr><td>Shared Zod schemas</td><td>The same rules validate a form as the user types and the request on the server.</td><td>Both sides must upgrade Zod together.</td></tr>
+</table>
+
+<h2>3. Data model</h2>
+<p>The database has 17 tables in third normal form, with 24 foreign keys. Every delete rule is chosen on purpose:</p>
+<ul>
+  <li><b>Cascade</b> for data that belongs to its parent, such as an artifact's photos.</li>
+  <li><b>Restrict</b> where losing history would be wrong. An artifact that is used in a trail cannot be deleted.</li>
+  <li><b>Set null</b> for optional links, such as the requester of a report.</li>
+</ul>
+<p>There are four many-to-many relationships, each through an explicit join table: curators ↔ museums, users ↔ badges, quests ↔ artifacts (the steps, which carry the riddle and hint), and progress ↔ steps (completions and hints used).</p>
+<figure class="fig erd">
+  <pre class="mermaid">{{ERD}}</pre>
+  <figcaption>Figure 2. Entity-relationship diagram: the 17 tables and how they relate. Columns, indexes and delete rules are in docs/ERD.md.</figcaption>
+</figure>
+<h3>Integrity and performance</h3>
+<ul>
+  <li><b>Unique keys</b> back the business rules:
+    <ul>
+      <li>one account per email and one museum per slug;</li>
+      <li>artifact names are unique within a museum;</li>
+      <li>step positions are unique within a quest;</li>
+      <li>a user has one progress row per quest and one completion per step;</li>
+      <li>every certificate code is unique.</li>
+    </ul>
+  </li>
+  <li><b>Indexes</b> cover the columns the app filters and sorts by, such as activity by museum and time, quests by museum and status, and reports by museum and type. Every foreign key used in a lookup or a cascade has an index too. These are added by migration <code>index_foreign_keys</code>.</li>
+  <li><b>Migrations</b> are managed with Prisma Migrate and applied with <code>prisma migrate deploy</code> in CI and on Render.</li>
+  <li><b>The seed script</b> is idempotent. It creates the three role accounts, both museums with researched content, 120 demo visitors with 90 days of activity, and past reports, so the dashboards have realistic data from the first deploy.</li>
+</ul>
+
+<h2>4. API design</h2>
+<ul>
+  <li><b>Shape:</b> REST under <code>/api/v1</code>, 60 operations in all. They are described in OpenAPI 3.1 (<code>docs/openapi.yaml</code>) and served by Swagger UI at <code>/api/docs</code>.</li>
+  <li><b>Status codes:</b>
+    <ul>
+      <li>201 for creates, 204 for deletes, and 202 when a report is queued;</li>
+      <li>400 for validation errors, with field details;</li>
+      <li>401 and 403 for authentication and role failures, and 404 when something doesn't exist;</li>
+      <li>409 for business conflicts such as a taken email, or an artifact that is still used in a trail;</li>
+      <li>413 and 415 for uploads, 429 for rate limits, and 503 when health checks fail.</li>
+    </ul>
+  </li>
+  <li><b>Errors:</b> one central error handler turns every error into <code>{ error: { code, message, details? } }</code>. That covers our own errors, Zod failures, Prisma constraint violations, upload errors and malformed JSON. Internal details are hidden in production.</li>
+  <li><b>Lists:</b> every list endpoint is paginated on the server with <code>page</code> and <code>pageSize</code> (at most 50), takes an allow-listed <code>sort</code>, and returns <code>{ data, meta: { page, pageSize, total, totalPages } }</code>. Filters combine. For example, the curator's visitor activity list filters by trail, status, date range and name at the same time.</li>
+  <li><b>Complex queries:</b>
+    <ul>
+      <li>The engagement overview is one SQL statement. It uses CTEs, <code>FILTER</code> aggregates, <code>generate_series</code> to fill in empty days, and a funnel that finds the step where visitors drop off.</li>
+      <li>Leaderboards rank with the <code>ROW_NUMBER()</code> window function.</li>
+      <li>Answer checking runs in one transaction that awards points, the badge and the certificate together.</li>
+    </ul>
+  </li>
+</ul>
+
+<h2>5. Authentication, roles and security</h2>
+<h3>Authentication</h3>
+<ul>
+  <li>Passwords are hashed with bcrypt (cost 12). Signing in with an unknown email still runs a hash, so timing doesn't reveal which emails exist.</li>
+  <li>Access tokens are HS256 JWTs that last 15 minutes. The algorithm is pinned when tokens are verified.</li>
+  <li>Refresh tokens are 256-bit random values. Only their hash is stored. They live in an httpOnly, Secure, SameSite cookie scoped to <code>/api/v1/auth</code>.</li>
+  <li>Every refresh rotates the token inside a transaction. If a revoked token is presented again, the whole token family is revoked. Changing a user's role or deactivating them signs them out everywhere, including their open sockets.</li>
+</ul>
+<h3>Role-based access control</h3>
+<p>Three roles (<code>VISITOR</code>, <code>CURATOR</code>, <code>SUPER_ADMIN</code>) are enforced by middleware on the server; hiding links in the frontend is only a convenience.</p>
+<ul>
+  <li>Each router declares its required roles.</li>
+  <li>For curators, a second check resolves which museum the request touches and denies any other museum with 403. The museum can come from a museum, artifact, quest or report id in the URL, or from an id in the request body.</li>
+  <li>Socket rooms use the same rules.</li>
+  <li>The RBAC tests call staff and admin routes with the wrong role and with another museum's ids.</li>
+</ul>
+<h3>OWASP protections</h3>
+<table>
+  <tr><th>Risk</th><th>Protection</th></tr>
+  <tr><td>Injection</td><td>Prisma parameterised queries. Raw SQL only through tagged templates. No unsafe raw query APIs anywhere.</td></tr>
+  <tr><td>XSS</td><td>All user and staff text is stored as plain text: every tag is stripped with sanitize-html. A required field that is empty once markup is removed is rejected. React escapes output, helmet sets a Content Security Policy, and the CSV export neutralises spreadsheet formulas.</td></tr>
+  <tr><td>Broken access control</td><td>Role and museum-scope middleware on every protected route and socket room. Tested.</td></tr>
+  <tr><td>CORS</td><td>Explicit allow-list from <code>CORS_ORIGINS</code> (wildcards refused), credentials only for listed origins. Refresh and logout also check the Origin header.</td></tr>
+  <tr><td>Secrets</td><td>All secrets come from environment variables validated at start-up. <code>.env</code> files are git-ignored. Production refuses to start with the example JWT secret, and gitleaks scans every push.</td></tr>
+  <tr><td>Brute force and abuse</td><td>Rate limits:
+    <ul>
+      <li>300 requests per 15 minutes overall;</li>
+      <li>10 sign-in or sign-up attempts per 15 minutes;</li>
+      <li>20 answers per minute and 30 uploads per hour per user;</li>
+      <li>a budget for socket room changes.</li>
+    </ul>
+    Uploads are limited to 5 MB and checked by file signature.</td></tr>
+</table>
+
+<h2>6. Advanced workflows</h2>
+<h3>Real-time updates with Socket.IO</h3>
+<p>The socket handshake checks the access token. An anonymous socket can only join the public leaderboards. A signed-in socket joins rooms only after the same checks the REST API uses. Events:</p>
+<ul>
+  <li>global and per-museum leaderboard updates;</li>
+  <li>the curator's live activity feed;</li>
+  <li>badge, completion and report notifications;</li>
+  <li>job status on the admin page.</li>
+</ul>
+<p>A socket is closed when its token expires and when an admin changes the user's role, status or museums. The client then refreshes and reconnects, and its rooms are authorised again. Every payload carries an id, so duplicate events after a reconnect are dropped.</p>
+<h3>Background jobs with pg-boss</h3>
+<ul>
+  <li>A cron job builds every museum's report for the previous day at 07:00 Cairo time.</li>
+  <li>Curators can request a report for any date range. The API answers 202, a worker builds the report, and a <code>report:ready</code> event reaches the curator over the socket.</li>
+  <li>Failed jobs retry three times with backoff. If one museum's daily report fails, the others still run, and the retry builds only the ones that failed.</li>
+  <li>The admin page lists jobs and can retry failed ones.</li>
+</ul>
+<h3>Cloud file uploads with Cloudinary</h3>
+<p>Artifact photos, museum covers and badge images are uploaded through the API to Cloudinary, with the size and type checks above. Museum access is checked before the file is read. Replaced images are deleted from Cloudinary. In local development, without Cloudinary keys, files go to local disk instead; production refuses to start without the keys.</p>
+
+<h2>7. Frontend</h2>
+<ul>
+  <li><b>Structure:</b> 17 lazy-loaded pages built from shared components: fields, modal, pagination, sortable headers, charts with a table view, leaderboard and state blocks.</li>
+  <li><b>State:</b> server state lives in TanStack Query, the session and toasts in Zustand, and filters and the current page in the URL, so every list view can be bookmarked and shared.</li>
+  <li><b>Routing:</b> React Router with guards. <code>RequireAuth</code> sends a signed-out user to sign-in and back again afterwards; the return address is checked against open redirects. <code>RequireRole</code> keeps each role in its own area.</li>
+  <li><b>Dashboards:</b>
+    <ul>
+      <li>The curator overview has five stat cards, four Recharts charts (each with a table alternative) and a live activity feed. It filters by date range and trail.</li>
+      <li>The admin platform page shows totals, two charts and the live job list.</li>
+      <li>Lists use server-side pagination and combined filters.</li>
+      <li>Every form validates as the user types (react-hook-form with the shared Zod schemas).</li>
+    </ul>
+  </li>
+  <li><b>Accessibility (WCAG 2.1 AA):</b>
+    <ul>
+      <li>a skip link and visible focus rings;</li>
+      <li>modals that trap focus, close with Escape and return focus;</li>
+      <li>keyboard-operable menus and tabs;</li>
+      <li>labelled fields whose errors are linked to them;</li>
+      <li>text contrast of at least 4.5:1, and at least 3:1 for field borders.</li>
+    </ul>
+    Automated axe checks pass on the public, visitor and curator pages at 1440, 768 and 375 px, with no sideways scrolling and no console errors.</li>
+  <li><b>Loading and errors:</b> every page has loading skeletons, empty states, and error states with a retry button. When the free API instance is waking up, the client shows a "waking up the server" notice and retries.</li>
+  <li><b>The 3D intro:</b> the "How a visit works" section is a small three.js scene with one object per step. It only renders while the section is on screen, runs at about 60 fps on the production build, and falls back to a still version when the visitor prefers reduced motion or the browser has no WebGL.</li>
+</ul>
+
+<h2>8. Testing</h2>
+<table>
+  <tr><th>Suite</th><th>Tool</th><th>Tests</th><th>What it covers</th></tr>
+  <tr><td>Backend integration and unit</td><td>Jest + Supertest against a real PostgreSQL</td><td>37</td><td>
+    <ul>
+      <li>registration and login;</li>
+      <li>refresh rotation and reuse detection;</li>
+      <li>RBAC and museum scoping;</li>
+      <li>validation, including the XSS rule;</li>
+      <li>gameplay: answers, hints, step order, badges and certificates;</li>
+      <li>staff CRUD and uploads (with storage mocked);</li>
+      <li>the report job;</li>
+      <li>socket room authorisation and disconnect on demotion;</li>
+      <li>answer matching in English and Arabic.</li>
+    </ul></td></tr>
+  <tr><td>Frontend components and flows</td><td>Jest + React Testing Library</td><td>14</td><td>route guards, forms with live validation, the riddle flow, the museum directory, the dashboard and shared components</td></tr>
+  <tr><td>End-to-end</td><td>Playwright + axe</td><td>5 (7 runs)</td><td>
+    <ul>
+      <li>a visitor finishing a trail;</li>
+      <li>a curator building and publishing one;</li>
+      <li>an admin managing staff;</li>
+      <li>the live feed reaching a second browser;</li>
+      <li>WCAG and overflow checks at three viewport sizes.</li>
+    </ul></td></tr>
+</table>
+<p>CI runs the backend tests against a PostgreSQL service container. Locally, a throwaway embedded PostgreSQL starts for each run, so tests never touch development data.</p>
+
+<h2>9. Deployment and DevOps</h2>
+<ul>
+  <li><b>Hosting:</b> frontend on Vercel, API on Render (behind a Vercel rewrite for <code>/api</code>), PostgreSQL on Supabase and images on Cloudinary. All of them are served over HTTPS with managed TLS certificates.</li>
+  <li><b>CI (<code>ci.yml</code>):</b> runs on every pull request and every push to <code>main</code>. It installs from the lockfile, applies migrations, typechecks, runs both test suites, builds, audits dependencies, and scans the whole history for secrets with gitleaks.</li>
+  <li><b>CD (<code>deploy.yml</code>):</b> after CI passes on <code>main</code>, it calls Render's deploy hook and waits until <code>/api/health</code> answers 200. Vercel deploys <code>main</code> through its Git integration.</li>
+  <li><b>Health:</b> <code>/api/health</code> checks the database and the job worker, and reports version and uptime. Render uses it as its health check.</li>
+  <li><b>Cold starts:</b> <code>keep-warm.yml</code> pings the health check every 10 minutes so the free instance doesn't sleep. The client retries with backoff while the server wakes up.</li>
+  <li><b>Git:</b> work happened on feature branches (<code>feature/backend-api</code>, <code>feature/frontend</code>, <code>feature/devops</code>, <code>feature/rebuild</code>), each merged into <code>main</code> through a pull request.</li>
+</ul>
+
+<h2>10. Requirements traceability</h2>
+<table>
+  <tr><th>Course requirement</th><th>Where it is met</th></tr>
+  <tr><td>Component architecture, state management, routing with guards</td><td>Section 7; <code>client/src/app/guards.tsx</code>, <code>stores/</code></td></tr>
+  <tr><td>Responsive 1440 / 768 / 375 px, WCAG 2.1 AA, keyboard use</td><td>Section 7; Playwright <code>@responsive</code> test with axe</td></tr>
+  <tr><td>Dashboard with charts, server-side pagination, combined filters, live validation</td><td>Curator overview, admin platform page, every list page, every form</td></tr>
+  <tr><td>REST, <code>/api/v1</code> versioning, status codes, central error handling</td><td>Section 4; <code>server/src/middleware/errorHandler.ts</code></td></tr>
+  <tr><td>bcrypt, JWT with refresh rotation, three roles enforced on the server</td><td>Section 5; <code>tests/auth.test.ts</code>, <code>tests/rbac.test.ts</code></td></tr>
+  <tr><td>Three or more workflows beyond CRUD</td><td>Section 6: Socket.IO, pg-boss jobs, Cloudinary uploads</td></tr>
+  <tr><td>6 to 8+ related entities with one-to-many and many-to-many relations</td><td>Section 3: 17 tables, 4 many-to-many</td></tr>
+  <tr><td>Foreign keys, validation, migrations, seed, indexes</td><td>Section 3; <code>server/prisma/</code></td></tr>
+  <tr><td>OWASP protections, CORS, secrets in env, rate limiting</td><td>Section 5</td></tr>
+  <tr><td>15 or more automated tests (backend and frontend)</td><td>Section 8: 37 + 14 + 5</td></tr>
+  <tr><td>GitHub with feature branches and pull requests</td><td>Section 9</td></tr>
+  <tr><td>Cloud hosting, managed DB, HTTPS, CI/CD on <code>main</code>, <code>/api/health</code>, README</td><td>Section 9; <code>README.md</code> (live URLs, architecture, test credentials)</td></tr>
+  <tr><td>SRS, ERD, OpenAPI, wireframes</td><td><code>docs/SRS.md</code>, <code>docs/ERD.md</code>, <code>docs/openapi.yaml</code>, <code>docs/wireframes.md</code></td></tr>
+</table>
+
+<h2>11. Trade-offs, limits and next steps</h2>
+<ul>
+  <li><b>In-memory rate limits:</b> each server instance keeps its own rate-limit counters. That is right for one instance; with several, the counters would move to Postgres or Redis.</li>
+  <li><b>Snapshot sockets:</b> a socket keeps the identity it connected with until its token expires or an admin changes the user. Changes that only touch a museum's data do not reconnect anyone.</li>
+  <li><b>Database checks:</b> numeric ranges such as non-negative points are validated in the API (Zod) rather than with database CHECK constraints, which Prisma's schema language cannot express.</li>
+  <li><b>Next steps:</b> Arabic-language trails (answer matching already accepts Arabic names), offline play for galleries with weak signal, and a QR check-in at each zone.</li>
+</ul>
+
+</body>
+</html>

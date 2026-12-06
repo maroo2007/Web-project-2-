@@ -1,463 +1,542 @@
 # MuseQuest: Software Requirements Specification
 
-| | |
-|---|---|
-| Product | MuseQuest, a gamified museum engagement and analytics platform |
-| Course | Web Engineering, Level 3 capstone |
-| Team | Marwan, Sherif, Haneen, Salma |
-| Version | 1.0 |
-| Live URL | https://musequest.vercel.app |
-| API reference | [`openapi.yaml`](./openapi.yaml) |
-| Data model | [`ERD.md`](./ERD.md) |
-| Screens | [`wireframes.md`](./wireframes.md) |
+Milestone 1 deliverable. Version 1.0.
 
-The structure follows IEEE 830 (introduction, overall description, specific requirements), shortened for a course project.
-
----
+Every requirement below traces to a section of `MuseQuest Master Document.md` (written "MD" plus the section number, for example MD 5). Where this document and the course PDF disagree, the PDF wins and both documents are corrected (MD "How to use this document").
 
 ## 1. Introduction
 
 ### 1.1 Purpose
 
-This document specifies what MuseQuest does and the qualities it must have. It is written for the team, the course assessors and anyone who maintains the system. Every requirement is numbered, names the role it serves and states an acceptance criterion that can be checked against the running application or the automated tests.
+This document states what MuseQuest must do and the conditions it must do it under. It is written for the four team members who build the system, for the instructor who grades Milestone 1, and as the checklist used before each later milestone. The companion Milestone 1 documents are `docs/ERD.md` (data model), `docs/openapi.yaml` (REST contract) and `docs/wireframes.md` (low-fidelity layouts of all 17 pages).
 
 ### 1.2 Scope
 
-MuseQuest turns a museum visit into a trail of riddles. A visitor scans the code beside an artifact with a phone, solves a riddle about that object, and the next step of the trail unlocks. Curators build the trails from their museum's artifacts and read analytics on which exhibits draw people and where visitors get stuck. A super admin runs the platform, which hosts many museums.
+MuseQuest is a web platform that turns a museum visit into a trail of riddles. Each riddle describes one artifact in a named zone of the museum. The visitor walks to the zone, finds the statue the riddle describes and types its name. A correct answer unlocks the next step. Steps open only in order, so the visitor walks the galleries in sequence. Visitors earn points, badges, certificates and a place on live leaderboards (MD 1, MD 4).
 
-In scope:
+Museum staff (curators) write the trails from their own artifacts, upload photos, manage the names that count as correct answers, and read engagement data: which riddles are opened most, where visitors get stuck, how many finish. They receive an engagement report every morning and can request one for any date range (MD 1).
 
-- A React single-page application (public landing journey, visitor game, curator dashboard, admin screens).
-- A versioned REST API (`/api/v1`) on Node.js/Express, deployed as a Vercel serverless function.
-- A PostgreSQL database on Supabase.
-- Three advanced workflows: real-time updates over WebSockets, a background job queue with a scheduled daily run, and cloud image uploads.
+One platform hosts many museums. A super admin creates museums and staff accounts and watches platform totals and background jobs. The launch content is the Grand Egyptian Museum (GEM) in Giza: 26 artifacts on 3 trails (MD 23).
 
-Out of scope: payments and ticketing, native mobile apps, email delivery, password reset by email, multilingual content, offline play.
+The system has 17 pages (MD 7). An earlier design used printed QR codes beside each artifact and a Scan page. That design was dropped because placing codes in the museum needs permission and physical work. Visitors now type the statue's name instead, and the Scan page no longer exists (MD 2).
 
-### 1.3 Definitions and abbreviations
+### 1.3 Definitions and glossary
 
 | Term | Meaning |
 |---|---|
-| Artifact | A physical object in a museum, identified by a unique printed code such as `NVM-001`. |
-| Quest (trail) | An ordered set of steps in one museum. Draft until published. |
-| Challenge (step, riddle) | One step of a quest, tied to one artifact. Kinds: `choice`, `text`, `order`. |
-| Prerequisite | A step that must be solved before another step opens. |
-| Scan | Opening an artifact by camera QR (`qr`) or by typing its code (`code`). |
-| Progress | A visitor's state on one challenge: attempts, hints used, how it was opened, points, completion time. |
-| Badge | An achievement: `first_discovery`, `sharp_eye`, `unaided`, `trail_complete`. |
-| Job | A row in the background queue: `museum_report` or `daily_reports`. |
-| Broadcast | A real-time message on a Supabase Realtime topic (`leaderboard`, `museum:<id>`). |
-| RBAC | Role-based access control. |
-| JWT | JSON Web Token (HS256-signed access token). |
-| RLS | Row Level Security (PostgreSQL). |
-| WCAG | Web Content Accessibility Guidelines. |
+| Museum | A tenant of the platform. It has its own curators, artifacts, trails and reports. Table `museums`. |
+| Artifact | A statue or monument in a museum, placed in a zone. Table `artifacts`. |
+| Zone | A free-text place inside the museum, for example "Grand Staircase, royal image section". Shown to the visitor so they know where to walk. |
+| Trail / quest | An ordered list of steps. The interface says "trail"; the code and API say `quest`. Table `quests`. |
+| Step | One artifact inside one trail, with its riddle, hint and the clue to the next zone. Table `quest_steps`. |
+| Riddle | Text of 20 to 600 characters that describes one artifact. The answer is always the artifact's name. |
+| Hint | Text of 5 to 200 characters. Revealing it removes the step's 50-point bonus. |
+| Accepted answer | A name (English or Arabic) that counts as correct for an artifact. Table `artifact_answers`. Never sent to visitors. |
+| Close answer | The right name with the wrong or missing ordinal, for example "Ramesses II" on the Ramesses III step. Not counted as wrong. |
+| Progress | One visitor's run of one trail. Table `quest_progress`. |
+| Badge | One per trail, awarded once when a visitor completes it. |
+| Certificate | Issued once per visitor per completed trail, with a unique code such as `MQ-7F3K-9Q2D`. |
+| Visitor | Role `VISITOR`. Anyone who signs up. The PDF's "Standard User". |
+| Curator | Role `CURATOR`. Museum staff, scoped to the museums they are assigned to. The PDF's "Staff / Moderator". |
+| Super admin | Role `SUPER_ADMIN`. The platform owner. The PDF's "Admin". |
+| Activity event | One row in the append-only analytics log `activity_events` (riddle opened, hint used, wrong answer, close answer, step solved, quest completed). |
+| Report | An engagement summary for one museum and one date range, built by a background job. Type `DAILY` or `CUSTOM`. |
+
+Abbreviations: API (application programming interface), CSV (comma-separated values), JWT (JSON Web Token), RBAC (role-based access control), SPA (single-page application), WCAG (Web Content Accessibility Guidelines).
 
 ### 1.4 References
 
-- Course specification for the Level 3 Web Engineering capstone (sections 2.1 to 2.5).
-- `PRODUCT.md` (product context and principles).
-- IEEE Std 830-1998, Recommended Practice for Software Requirements Specifications.
-- WCAG 2.1, W3C Recommendation.
-- OpenAPI Specification 3.1.
+- Course PDF: "Full-Stack Web Programming Capstone Project: Technical Specification, Six-Month Milestone Schedule, and Assessment Rubric" (summarised in MD 17).
+- `MuseQuest Master Document.md`, sections 1 to 23.
+- `gem-riddles.json`, seed content for the GEM.
+- `docs/openapi.yaml`, the REST contract (OpenAPI 3.1).
 
----
+### 1.5 Conventions
+
+Functional requirements are numbered FR-1 upward and grouped by page, then by backend workflow. Non-functional requirements are numbered NFR-1 upward. Each requirement is written so a tester can check it against the running system. The "Source" column names the master document section that the requirement comes from.
 
 ## 2. Overall description
 
 ### 2.1 Product perspective
 
-```mermaid
-flowchart LR
-  subgraph Browser
-    SPA[React SPA<br/>Vite, React Router,<br/>TanStack Query, three.js]
-  end
-  subgraph Vercel
-    STATIC[Static assets<br/>client/dist]
-    FN[Serverless function<br/>api/index.js -> Express app]
-    CRON[Vercel Cron<br/>0 5 * * *]
-    BLOB[(Vercel Blob<br/>artifact photos)]
-  end
-  subgraph Supabase
-    PG[(PostgreSQL)]
-    RT[Realtime<br/>broadcast channels]
-  end
-  SPA -- HTTPS, cookies --> FN
-  SPA -- loads --> STATIC
-  SPA -- WebSocket subscribe --> RT
-  SPA -- img src --> BLOB
-  FN -- SQL, pooled --> PG
-  FN -- put --> BLOB
-  PG -- realtime.send via mq_broadcast --> RT
-  CRON -- GET /api/v1/jobs/cron + Bearer secret --> FN
-```
+MuseQuest is a new, self-contained system with three deployed parts (MD 9):
 
-The browser talks only to the MuseQuest API for data. The WebSocket connection to Supabase Realtime carries change signals, never private data; on a signal the client refetches through the authenticated REST API.
+- a React single-page application on Vercel, served over HTTPS;
+- an Express API on Render, which also runs the Socket.IO server and the pg-boss job worker in the same process;
+- a PostgreSQL 16 database on Supabase, which holds the 17 application tables and pg-boss's own `pgboss` schema.
 
-### 2.2 Stakeholders
+Images are stored on Cloudinary. GitHub Actions runs lint, type checks, tests and builds on every pull request and deploys on push to `main` (MD 16.2).
 
-| Stakeholder | Interest |
-|---|---|
-| Visitors | An engaging, fair game that works on a phone in a gallery. |
-| Curators (museum staff) | Easy authoring, printable QR codes, analytics that point to decisions. |
-| Super admin (platform operator) | Onboarding museums and staff, platform health. |
-| Course assessors | Evidence that each specification item is met. |
-| Development team | A maintainable, tested, documented codebase. |
+### 2.2 User roles and permissions
 
-### 2.3 User classes and roles
+Sign-up always creates a visitor. Curators and super admins are created only by a super admin (MD 3).
 
-Roles are stored in `users.role` and enforced on the server by `authorize(...)` (`server/src/middleware/auth.js`). The client guards (`client/src/auth/ProtectedRoute.jsx`) only shape navigation.
+| Capability | Signed out | Visitor | Curator | Super admin |
+|---|---|---|---|---|
+| View Home, Museums, Museum page, Not found | Yes | Yes | Yes | Yes |
+| See live leaderboards | Yes | Yes | Yes | Yes |
+| Create an account | Yes | No (redirected) | No (redirected) | No (redirected) |
+| Start a trail, open riddles in order, use hints, answer | No | Yes | No | No |
+| See own points, rank, badges, certificates | No | Yes | No | No |
+| Appear on leaderboards | No | Yes | No | No |
+| Manage artifacts, photos, accepted answers | No | No | Assigned museums only | All museums |
+| Build, publish and unpublish trails | No | No | Assigned museums only | All museums |
+| See Overview dashboard, Visitor activity, Reports | No | No | Assigned museums only | All museums |
+| Request a custom report | No | No | Assigned museums only | All museums |
+| See platform totals and background jobs, retry failed jobs | No | No | No | Yes |
+| Search users, change roles, deactivate, create staff | No | No | No | Yes (not on own account) |
+| Create and edit museums, assign curators | No | No | No | Yes |
 
-| Role | How the account is created | Can do | Home route |
-|---|---|---|---|
-| `visitor` | Self-registration (`POST /auth/register`) | Play quests, earn badges, appear on the leaderboard, browse museums. | `/play` |
-| `curator` | Created by a super admin and assigned to one or more museums (`museum_staff`) | Everything a visitor can, plus manage artifacts, quests, analytics and reports **for assigned museums only**. | `/dashboard` |
-| `super_admin` | Created by a super admin (or the seed) | Everything, for every museum, plus museums, staff assignment, users and the platform overview. | `/admin` |
+A curator who calls a route for a museum they are not assigned to gets 403 or 404 from the backend. A visitor who calls any staff or admin route gets 403 (MD 3, MD 13.2).
 
-Anonymous users can see the landing journey, the museum directory, museum pages and the leaderboard.
+### 2.3 Operating environment
 
-### 2.4 Operating environment
+- Clients: current desktop and mobile browsers, tested at widths of 1440, 768 and 375 pixels (MD 14).
+- Server: Node.js 20 with Express and TypeScript on Render (MD 8).
+- Database: PostgreSQL 16 on Supabase, reached through Prisma over TLS (MD 8, MD 9).
+- Times are stored in UTC and shown in Africa/Cairo time (MD 11.1).
 
-- Clients: current Chrome, Edge, Firefox and Safari on desktop and mobile. Viewports 1440 px, 768 px and 375 px wide. The camera scanner needs `getUserMedia`; typing the code works without it. The 3D landing needs WebGL and falls back to a static background without it.
-- Server: Node.js 20 or newer; Vercel serverless function with a 30 s maximum duration.
-- Database: PostgreSQL on Supabase, reached through the transaction pooler (port 6543) with a dedicated least-privilege role `musequest_app`.
+### 2.4 Constraints
 
-### 2.5 Design and implementation constraints
+- The stack is fixed to tools named in the course PDF: React, Node.js/Express, PostgreSQL, Jest and Playwright, Vercel, Render, Supabase, Cloudinary, GitHub Actions (MD 8).
+- Every API route sits under `/api/v1`, except the health check at exactly `/api/health` (MD 11.1).
+- Database access goes through Prisma only. Aggregate SQL uses `Prisma.sql` tagged templates, never string concatenation (MD 13.3).
+- No starter templates, cloned repositories or pre-built admin dashboards. Libraries come from npm (MD 17, section 5).
+- Every team member must be able to explain any line in the oral defense, so features outside MD 7 are not built (MD 18).
+- Secrets live only in environment variables. `.env.example` lists every variable with placeholder values (MD 13.5).
+- The interface is in English. Arabic is accepted only as answer text (MD 18).
 
-| ID | Constraint |
-|---|---|
-| C-1 | Front end: React 19 with Vite, React Router 7, TanStack Query, three.js via react-three-fiber, Recharts. |
-| C-2 | Back end: Node.js with Express 4, zod validation, `pg` driver. All SQL is parameterised (`$1` placeholders). |
-| C-3 | Database: PostgreSQL (Supabase, managed). Schema changes only through numbered migrations in `server/migrations/`. |
-| C-4 | Hosting: Vercel (static SPA + one serverless function for `/api/*`); Vercel Cron for the schedule; Vercel Blob for files. |
-| C-5 | Serverless means no in-memory state survives between requests: rate-limit counters and the job queue live in Postgres. |
-| C-6 | Secrets only in environment variables (`JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `DATABASE_URL`, `CRON_SECRET`, `BLOB_READ_WRITE_TOKEN`, `CORS_ORIGINS`, `REALTIME_ENABLED`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`). |
-| C-7 | Every change reaches `main` through a pull request; CI must pass (tests, build, dependency audit). |
+### 2.5 Assumptions and dependencies
 
-### 2.6 Assumptions and dependencies
-
-- **Demo museums are fictional.** Nile Valley Museum (Giza), Pharos Maritime Museum (Alexandria) and Nubian Heritage House (Aswan) do not exist. The landing page and directory label them as demo content, and all visitor activity and scores in the demo are synthetic.
-- **Riddle facts are real.** Seed riddles use well-established Egyptian history (Ramesses II, Tutankhamun, the Rosetta Stone, Abu Simbel, the Narmer Palette, the Pharos of Alexandria, the Kushite 25th Dynasty).
-- Each artifact on a trail has its printed QR code and code text displayed beside it.
-- Visitors have a phone with a browser and some connectivity; a camera is optional.
-- Date ranges in analytics and reports are calendar dates evaluated in the database time zone (UTC on Supabase). The daily run at 05:00 UTC reports on the previous UTC day.
-- Supabase Realtime and Vercel Blob are available. If Realtime is disabled (`REALTIME_ENABLED` not `true`) the app still works with periodic refetching.
-
----
+- Presence at the object is not technically enforced. The riddle and the next-zone clue send the visitor to a named zone, but nothing proves they are standing there. A visitor who already knows the answers can solve a trail from home. This is an accepted trade-off of dropping QR codes and is stated in the final report (MD 2, MD 19).
+- The GEM content marked "check" in MD 23 is accurate enough for launch, and one museum visit will confirm or replace those stops before the defense (MD 21).
+- Visitors have a phone with a browser and a data connection inside the museum.
+- Supabase, Render, Vercel and Cloudinary stay available on the plans the team uses. On Render's free plan the service sleeps after inactivity (see NFR-21).
+- Seed accounts for the three roles are configured through environment variables and documented in the README (MD 10.7).
 
 ## 3. Functional requirements
 
-Each requirement lists the role(s) it serves and an acceptance criterion (AC). "Staff" means curator or super admin; a curator is always limited to museums they are assigned to.
+### 3.1 Common to every page
 
-### 3.1 Accounts and sessions
+| ID | Requirement | Source |
+|---|---|---|
+| FR-1 | Every page renders inside a shared layout: a white site header with the MuseQuest logo, the main navigation, an account menu (or a Sign in link when signed out), a skip-to-content link as the first focusable element, and a footer. | MD 7 |
+| FR-2 | The main navigation shows Museums, How it works and Leaderboard to everyone, plus My quests for a visitor, Dashboard for a curator, and Museum tools and Platform for a super admin. | MD 3, MD 7 |
+| FR-3 | The header shows an orange outlined "Start a trail" button to signed-out users and visitors. Below 1060 px (so at both 768 and 375) the navigation collapses into a menu button that opens a full-width sheet and closes with Escape. | MD 7, MD 14 |
+| FR-4 | Every page that fetches data shows a loading skeleton while waiting, an error state with a Retry button when the request fails, and an empty state with a short explanation when a list has no rows. | MD 7 |
+| FR-5 | When the first API response is slow because the server is waking, the client retries automatically and shows "Waking up the server..." instead of an error. | MD 16.3 |
+| FR-6 | The `PublicOnly` guard redirects a signed-in user away from Sign in and Create account to their home: My quests for a visitor, Overview for a curator, Platform for a super admin. | MD 7 |
+| FR-7 | The `RequireAuth` guard redirects a signed-out user who opens any visitor, curator or admin page to Sign in, with `?next=` set to the requested URL. | MD 7 |
+| FR-8 | The `RequireRole` guard sends a user with the wrong role to their own home and shows the toast "You don't have access to that page". Visitor pages accept `VISITOR`; curator pages accept `CURATOR` and `SUPER_ADMIN`; admin pages accept `SUPER_ADMIN`. | MD 7 |
+| FR-9 | On page load the client calls `POST /auth/refresh` to restore the session from the refresh cookie. The access token is held in memory only, never in localStorage. | MD 13.1 |
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-1 | A person can create a visitor account with display name (2 to 40 chars), email and password (8 to 72 chars with a letter and a number). | Anonymous | `POST /auth/register` with valid data answers `201`, the user has role `visitor`, session cookies are set and the browser lands on `/play`. A duplicate email answers `409`. Invalid fields answer `400` with `details.fields`, and the form shows the same messages live while typing. |
-| FR-2 | Any user can sign in with email and password. | All | Valid credentials answer `200` and route the user to their home (`/play`, `/dashboard`, `/admin`) or to the page they were redirected from. Unknown email and wrong password give the same `401` message. A deactivated account gets `401`. |
-| FR-3 | Sessions stay alive without re-entering the password, and stolen refresh tokens are detected. | All | Access token expires after 15 min; the client silently calls `POST /auth/refresh` on a `401` and retries once. A refresh token works once; presenting a used one answers `401` and revokes its family. |
-| FR-4 | A user can sign out. | All | `POST /auth/logout` answers `204`, clears `mq_access`, `mq_refresh`, `mq_session` and revokes the refresh family; the UI returns to `/`. |
-| FR-5 | The client can read the current session. | All | `GET /auth/me` returns `{ user: null }` for anonymous visitors, the user otherwise; for curators it includes their assigned museums. |
-| FR-6 | Pages are guarded by role. | All | An anonymous user opening `/play/*`, `/dashboard/*` or `/admin/*` is sent to `/login` and returned afterwards; a signed-in user without the role is sent to their own home. The API answers `401`/`403` regardless of the client. |
+### 3.2 Public pages
 
-### 3.2 Public catalogue and landing
+#### Page 1: Home `/`
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-7 | The landing page is a scroll-driven 3D journey with six sections: Begin, How it works, Live leaderboard, Museums, For museums, Start. | Anonymous, all | Section dots show and jump to the current section; deep links such as `/#live` land on the section; a loader shows progress and gives way after at most 4 s; without WebGL a static background is shown; with `prefers-reduced-motion` animations are disabled. |
-| FR-8 | Anyone can browse a museum directory with text search (name or city), city filter and pagination. | Anonymous, all | `/museums` shows 9 museums per page; changing a filter resets to page 1; the API returns `{ data, pagination }`; no results shows an empty state. |
-| FR-9 | Anyone can open a museum page listing its published quests (title, summary, steps, difficulty) and its top 5 explorers. | Anonymous, all | `/museums/:slug` renders the museum; an unknown or hidden museum shows "Museum not found" (`404`). Anonymous users see "Sign up to play", signed-in users "Open quest". |
-| FR-10 | Anyone can see a leaderboard for today, this week or all time, globally or per museum. | Anonymous, all | `GET /leaderboard` returns ranked visitors with display names only (never emails); only active visitors count. |
+| ID | Requirement | Source |
+|---|---|---|
+| FR-10 | The page opens with a full-bleed museum photo hero carrying the headline "Read the riddle. Find the statue. Discover the museum.", a one-line explanation, a "Start at the GEM" button and a "How it works" link to the next section. | MD 1, MD 7 |
+| FR-11 | A riddle card on the right of the hero shows a sample GEM riddle with "Who is it?" and the zone. After a pause, or when "Show the answer" is pressed, the riddle cover lifts to reveal the statue's photo, name and zone, then the card moves to the next sample. Previous, Pause/Play and Next buttons control it, and hovering the card pauses it. The answer line is announced through a polite live region. | MD 7, MD 14 |
+| FR-12 | A scroll-driven 3D scene titled "How a visit works", built with react-three-fiber, walks through four captions in order: Choose a museum; Read the riddle; Find the statue, type its name; Collect the badge. | MD 7 |
+| FR-13 | A "Skip intro" link at the bottom of the hero and again at the top of the 3D scene jumps to the Top explorers section. It is reachable by keyboard before any part of the scene. The text of all four scenes is available to screen readers whatever the scroll position. | MD 7, MD 14 |
+| FR-14 | With `prefers-reduced-motion`, or when WebGL is unavailable, a static illustrated version of the same four scenes is shown instead of the 3D scene. | MD 7, MD 14 |
+| FR-15 | A dark "Top explorers" section shows the global leaderboard (top 10: rank, display name, points) from `GET /leaderboard?scope=global&limit=10`, and updates without reload when `leaderboard:update` arrives in room `leaderboard:global`. | MD 7, MD 12.1 |
+| FR-16 | A museums section shows tiles for the first 6 active museums from `GET /museums?pageSize=6`, each linking to its Museum page, with a link to the full Museums directory. | MD 7 |
+| FR-17 | An orange closing band invites the visitor to start a trail, followed by a cream footer with the tagline, museum opening hours and links grouped for visitors, museums and staff. | MD 7 |
 
-### 3.3 Visitor game
+#### Page 2: Sign in `/signin`
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-11 | A player can scan an artifact with the camera or type its code. | Signed-in | `/play/scan` offers "Start camera" and a code field validated live against `^[A-Z0-9-]{3,20}$`. Opening a printed QR URL `/play/scan?code=NVM-001` counts as a `qr` scan. An unknown code shows "That code is not part of any MuseQuest trail." |
-| FR-12 | Scanning records the visit and opens every unlocked step about that artifact. | Signed-in | `POST /play/scan` inserts a `scan_events` row, creates `progress` for each `open` challenge, and returns the artifact and each challenge's status (`open`, `done`, `locked`). If exactly one challenge exists and it is open, the client goes straight to it. |
-| FR-13 | A riddle can only be opened at the artifact, in order. | Signed-in | `GET /play/challenges/:id` answers `403` if a prerequisite is unsolved or the artifact was not scanned by this player. |
-| FR-14 | Answers never leave the server. | Signed-in | The play API returns shuffled options with ids only; correctness is decided by `isCorrect()` on the server. Only staff can read answers (`GET /quests/:id/challenges`). |
-| FR-15 | A player can answer a multiple-choice, typed or ordering riddle. | Signed-in | `POST /play/challenges/:id/answer` accepts an option id, a string (compared trimmed, lower-cased, spaces collapsed) or an ordered id list. A wrong answer returns `correct: false` and increments attempts; answers are limited to 30 per minute. |
-| FR-16 | Scoring rewards looking at the object. | Signed-in | A correct answer awards the step's points (10 to 1000) + 25 if no hint was used + 25 if opened by QR; finishing the quest adds 150. The response includes the breakdown and the UI shows it. |
-| FR-17 | A player can use a hint at the cost of the no-hint bonus. | Signed-in | `POST /play/challenges/:id/hint` returns the hint and `bonusLost: 25`; `hints_used` increments; the button reads "Use a hint (−25 bonus)". |
-| FR-18 | Players earn badges. | Signed-in | `first_discovery` on the first solve, `sharp_eye` on a solve after a QR scan, `unaided` on a hard-quest solve without a hint, `trail_complete` on finishing a quest. Each badge is awarded once (`user_badges` primary key). |
-| FR-19 | A player sees the quest trail with locked steps hidden. | Signed-in | `/play/quests/:id` lists steps; locked steps show only "Step n, hidden until you solve the step before it"; open steps show the artifact and gallery and a "Find it and scan" action. |
-| FR-20 | A player who finishes a trail can download a certificate. | Signed-in | On a completed quest the trail page draws a certificate (name, quest, museum, points, date) on a canvas and downloads it as a PNG. |
-| FR-21 | A player has a home page with points, rank, solved count, started quests and badges. | Signed-in | `/play` shows the data from `GET /play/me`; with no quests started, it links to the museum directory. |
-| FR-22 | After a correct answer the player is told where to go next. | Signed-in | The response's `next` names the next open step's artifact and gallery; the UI offers "Scan the next artifact". |
+| ID | Requirement | Source |
+|---|---|---|
+| FR-18 | One form signs in visitors, curators and super admins with email and password. | MD 7 |
+| FR-19 | Fields validate on change: email must be a valid address and password is required. Errors are linked to the field and announced. | MD 7, MD 14 |
+| FR-20 | On success the user is sent to the `next` URL if present, otherwise to their role's home. | MD 7 |
+| FR-21 | Wrong credentials show one message, "Email or password is incorrect", whether or not the email exists. A deactivated account shows "This account is deactivated". A 429 response shows "Too many attempts, try again in a few minutes". | MD 7, MD 13.3 |
 
-### 3.4 Curator: artifacts and quests
+#### Page 3: Create account `/signup`
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-23 | Staff with several museums can switch between them. | Staff | The staff header shows a museum selector when more than one museum is available; the choice is remembered in `localStorage`. A curator with no museum sees "No museum assigned yet". |
-| FR-24 | Staff can list artifacts with search, gallery and era filters, sort (code, name, most scanned) and pagination. | Staff | `GET /museums/:museumId/artifacts` returns `{ data, pagination, facets }`; a curator not on the museum's staff gets `403`. |
-| FR-25 | Staff can create, edit and delete artifacts. | Staff | Code (unique, 3 to 20 of `A-Z0-9-`), name (2 to 120), era, gallery, description (max 1500) are validated on both sides; a duplicate code answers `409`; delete asks for confirmation and cascades to its riddles and scans. |
-| FR-26 | Staff can upload a photo for an artifact to cloud storage. | Staff | `POST /artifacts/:id/image` (multipart `image`) accepts JPEG, PNG or WebP by file signature up to 4 MB, stores it in Vercel Blob and returns the new `imageUrl`; larger files get `413`, other types `400`. |
-| FR-27 | Staff can show and print QR codes. | Staff | Each artifact has a QR toggle that renders a QR encoding `<origin>/play/scan?code=<CODE>`; "Print QR sheet" prints one labelled QR per artifact on the page, three per row. |
-| FR-28 | Staff can create quests as drafts and publish or unpublish them. | Staff | New quests start unpublished; "Publish" is disabled until the quest has a step; only published quests of active museums are visible to players. |
-| FR-29 | Staff can add, edit and delete steps with artifact, position, title, riddle, answer type, hint, points, answers and prerequisites. | Staff | `choice` needs 2+ options and exactly one correct; `order` needs 3+ items in the correct order; `text` takes one or more accepted answers. The artifact must belong to the quest's museum; prerequisites must be steps of the same quest; positions are unique per quest (`409`). |
-| FR-30 | Deleting a quest or step removes its dependent data. | Staff | Confirmation dialog first; challenges, answers, prerequisites and progress cascade. |
+| ID | Requirement | Source |
+|---|---|---|
+| FR-22 | The form has display name, email, password and confirm password. It always creates a `VISITOR`. | MD 3, MD 7 |
+| FR-23 | Fields validate on change: display name 2 to 40 characters; valid email; password at least 10 characters with at least one letter and one number; confirm password matches. Submit is enabled only when every field is valid. The same Zod schema validates the request on the server. | MD 7, MD 8 |
+| FR-24 | If the email is already registered the server returns 409 and the form shows "An account with this email already exists". | MD 7 |
+| FR-25 | On success the visitor is signed in and taken to My quests or the `next` URL. | MD 7, MD 11.3 |
 
-### 3.5 Curator: analytics, reports and notifications
+#### Page 4: Museums `/museums`
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-31 | Staff see an overview for a date range (default last 14 days): scans, visitors, riddles solved, hint rate; scans and solves per day; most scanned artifacts; a per-step funnel, optionally for one quest. | Staff | `GET /dashboard/museums/:museumId/stats` returns `{ range, totals, daily, byArtifact, funnel }`; `to` before `from` shows an inline error and no request is sent; the funnel also has a screen-reader table. |
-| FR-32 | Staff see a live activity feed. | Staff | Scans, solves, finished quests and finished reports in the museum appear in "Live now" within seconds without refreshing, and the numbers refetch. |
-| FR-33 | Staff can browse visitor activity with combinable filters, sorting and pagination. | Staff | `/dashboard/activity` filters by visitor name, quest, status (solved, in progress), opened by (QR, typed), from and to dates; sorts by most recent, attempts or points; 15 rows per page; "Clear n filters" resets them. |
-| FR-34 | Staff can request a report for any date range; it is generated in the background. | Staff | `POST /museums/:museumId/reports` answers `202` with a job id at once; the page shows "n reports generating…" and the report appears when ready (live push, with 4 s polling as a fallback). |
-| FR-35 | A report for the previous day is generated for every active museum every morning. | System | Vercel Cron calls `GET /jobs/cron` at 05:00 UTC; one `museum_report` job per active museum is queued and processed. |
-| FR-36 | Reports show totals (scans, visitors, solved, hints used), the 5 most scanned artifacts and the 3 hardest riddles. | Staff | The reports list is paginated (5 per page) and newest first. |
-| FR-37 | Curators are notified when a visitor finishes one of their quests and when a report is ready. | Curator | `notifications` rows are created for every curator on the museum's staff; the bell shows the unread count (9+ above nine), lists the last 30, links to the target page and offers "Mark all read". |
+| ID | Requirement | Source |
+|---|---|---|
+| FR-26 | The page lists every active museum as a tile with name, city and cover photo. | MD 7 |
+| FR-27 | A search box filters by name, a select filters by city (values from `GET /museums/cities`), and a sort control orders by name or newest. Filters combine. | MD 7 |
+| FR-28 | Results are paginated on the server, 12 per page, with page numbers and previous/next. Previous is disabled on page 1. | MD 7 |
+| FR-29 | Search, city, sort and page are kept in the URL query string, so the back button and shared links restore the same view. | MD 7 |
+| FR-30 | When nothing matches, an empty state says so and offers to clear the filters. | MD 7 |
 
-### 3.6 Super admin
+#### Page 5: Museum page `/museums/:slug`
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-38 | The super admin sees a platform overview. | Super admin | `/admin` shows active museums, visitors, curators, scans and solves (last 30 days), new accounts per day (30 days), scans by museum and the 10 latest background jobs with status, attempts and errors. |
-| FR-39 | The super admin manages museums. | Super admin | Create, edit (name, slug, city, country, description, visible to visitors) and delete with confirmation; slug unique and `^[a-z0-9-]{3,40}$`; hidden museums are excluded from the public catalogue and the game. |
-| FR-40 | The super admin assigns curators to museums. | Super admin | Each museum card lists its staff with "Remove" and an "Add a curator…" selector; only users with role `curator` can be assigned (`400` otherwise). |
-| FR-41 | The super admin manages users. | Super admin | `/admin/users` lists users with search (name or email), role and status filters, sort (newest, name, last sign-in) and pagination (12 per page). Role changes ask for confirmation. |
-| FR-42 | The super admin creates staff accounts. | Super admin | "New staff account" creates a curator or super admin with a temporary password and, for curators, selected museums, in one transaction. |
-| FR-43 | Role changes and deactivation take effect immediately. | Super admin | `PATCH /users/:id` revokes all the user's refresh tokens; leaving the curator role removes museum assignments; the admin cannot demote or deactivate their own account (`400`, controls disabled in the UI). |
+| ID | Requirement | Source |
+|---|---|---|
+| FR-31 | The page shows the museum's cover photo, name, city and description. An unknown or inactive slug shows the not-found state. | MD 7, MD 11.4 |
+| FR-32 | The page lists the museum's published trails with title, description, number of steps and badge. Draft trails are never listed. | MD 7 |
+| FR-33 | Each trail shows "Start trail" to a visitor who has not started it, "Continue" to a visitor with progress, and "Sign in to start" to a signed-out user. Staff accounts see the trails without a start button. | MD 7 |
+| FR-34 | Pressing Start trail calls `POST /quests/:questId/start` and opens the Trail page. | MD 4, MD 5 |
+| FR-35 | A "Top explorers here" panel shows the museum leaderboard (top 10) and updates live from room `leaderboard:museum:<id>`. | MD 7, MD 12.1 |
 
-### 3.7 Operations
+### 3.3 Visitor pages
 
-| ID | Requirement | Role | Acceptance criterion |
-|---|---|---|---|
-| FR-44 | The API exposes a health check. | System | `GET /api/health` and `GET /api/v1/health` answer `200 { status: "ok", database: "up", latencyMs, version, time }`, or `503` with `database: "down"`. The CI smoke job polls it after each production deployment. |
-| FR-45 | Errors have one shape. | All | Every error is `{ error: { code, message, details? } }` with the matching status; unknown `/api` routes answer `404 NOT_FOUND`; unexpected errors answer `500 INTERNAL` without internals. |
+#### Page 6: My quests `/me`
 
----
+| ID | Requirement | Source |
+|---|---|---|
+| FR-36 | A dark "visitor pass" at the top shows the visitor's display name, total points, global rank and number of badges. | MD 5, MD 7 |
+| FR-37 | An "In progress" list shows each started trail with museum, a progress bar ("n of m steps solved") and a Continue button that opens the Trail page. | MD 7 |
+| FR-38 | A "Completed" list shows finished trails with completion date and a link to the certificate. | MD 7 |
+| FR-39 | A sidebar shows the badges earned and the certificates issued. Each certificate opens on the Riddle page of the trail's last step, where it can be printed. | MD 7 |
+| FR-40 | With no trails started, the page shows "No trail on the go" and a link to Museums. | MD 7 |
+| FR-41 | All data comes from `GET /me/progress`, which returns only the signed-in visitor's own data. | MD 7, MD 13.2 |
+
+#### Page 7: Trail `/me/quests/:questId`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-42 | Steps are drawn in order along a vertical orange trail line, one node per step. | MD 7 |
+| FR-43 | A solved step shows a check icon, the word "Solved", the artifact name and the points earned. State is never shown by color alone. | MD 7, MD 14 |
+| FR-44 | The one open step shows its zone ("Head to: ...") and a button to open the riddle. | MD 4, MD 7 |
+| FR-45 | Locked steps show only their position and "Locked until the step before it is solved". The API does not send their titles, zones or riddles. | MD 7, MD 11.5 |
+| FR-46 | A progress bar and the points earned so far sit above the steps. | MD 7 |
+| FR-47 | If the visitor has not started the trail, the page says so and offers Start trail. If the trail has been unpublished, the page says "This trail is paused" and that progress is kept. | MD 5, MD 11.5 |
+
+#### Page 8: Riddle `/me/quests/:questId/steps/:stepId`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-48 | The page shows a zone chip, the step number, and the riddle text in large type. Opening it logs `RIDDLE_OPENED` (at most once per visitor per step per day). | MD 7, MD 11.5 |
+| FR-49 | An answer box with a Check button accepts 1 to 80 characters, validated on change. | MD 7 |
+| FR-50 | A "Show hint (costs the 50-point bonus)" link asks for confirmation ("Use the hint? This step will be worth 100 points instead of 150.") before calling `POST .../hint`. After use, the hint stays visible on later visits. | MD 5, MD 7 |
+| FR-51 | The result area is an `aria-live="polite"` region. Correct shows the points earned, a short fact about the artifact, the clue to the next zone and a button to the next step. Close shows "Close, which one?". Wrong shows that the answer is not right and lets the visitor try again. | MD 6, MD 7 |
+| FR-52 | When the last step is solved, the page shows the certificate: visitor name, trail, museum, date, certificate code and badge, with a Print button that uses a print stylesheet. | MD 5, MD 7 |
+| FR-53 | Opening a locked step shows "This riddle is still locked" with a link back to the Trail page, and no riddle text. | MD 5, MD 11.5 |
+
+### 3.4 Curator pages
+
+All curator pages sit under `/staff/:museumId/...` inside a dark band that holds a museum selector and five tabs: Overview, Visitor activity, Artifacts, Trails, Reports. Changing the museum keeps the current tab (MD 7).
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-54 | `/staff` redirects to the first museum the curator runs. A curator with no museum sees "No museum assigned yet". A museum id the curator does not run shows "You don't run this museum". | MD 3, MD 7 |
+| FR-55 | The museum selector lists the museums from `GET /staff/museums`: the curator's assigned museums, or every museum for a super admin. | MD 7, MD 11.6 |
+
+#### Page 9: Overview `/staff/:museumId`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-56 | Filters: date range (last 7, 30 or 90 days, or custom dates) and trail. | MD 7 |
+| FR-57 | Stat cards: riddle opens, correct answers, active visitors, trails completed, average completion rate, all for the filtered range. | MD 7 |
+| FR-58 | Charts (Recharts): a line chart of riddle opens and solved steps per day; a bar chart of the 10 most opened artifacts; a "where visitors get stuck" chart per step showing wrong answers, hint usage rate and drop-off (visitors who opened the step and never solved it); a completion funnel of started, halfway and completed. | MD 7, MD 11.8 |
+| FR-59 | Each chart has a title, axis labels and a "view as table" toggle that shows the same numbers. | MD 14 |
+| FR-60 | A live activity feed lists the latest 20 events (riddle opened, hint used, wrong answer, step solved, trail completed) with visitor name, artifact and time. New events arrive from room `museum:<id>:staff` and appear without refresh. | MD 7, MD 12.1 |
+
+#### Page 10: Visitor activity `/staff/:museumId/activity`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-61 | A table shows every visitor's progress in this museum: display name, trail, status (in progress or completed), steps solved, points, hints used, started, last activity. | MD 7 |
+| FR-62 | Filters: trail, status, date range of last activity, search by visitor name. Every column can be sorted. | MD 7 |
+| FR-63 | The table is paginated on the server, 20 rows per page. | MD 7 |
+
+#### Page 11: Artifacts `/staff/:museumId/artifacts`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-64 | A paginated list of the museum's artifacts with search by name and a zone filter. | MD 7 |
+| FR-65 | A create and edit form with name, zone, short description, facts, period/dynasty, material and an optional sources note. A name already used in the same museum returns 409. | MD 7, MD 11.6 |
+| FR-66 | Photos: upload one or more JPEG, PNG or WebP images up to 5 MB each, with required alt text. One photo can be set as the cover. Photos can be deleted, which also deletes them from Cloudinary. | MD 7, MD 12.3 |
+| FR-67 | Accepted answers: a list of names in English and Arabic (1 to 20 items) that can be added to and removed. Two entries that normalize to the same value are rejected with 409. Arabic entries display right to left. | MD 6, MD 7, MD 11.6 |
+| FR-68 | A "test an answer" box sends text to `POST /staff/artifacts/:id/answers/test` and shows Correct, Close or Wrong, using the same matcher as gameplay. | MD 7 |
+| FR-69 | Deleting an artifact that is used in any trail step is blocked with 409 `ARTIFACT_IN_USE` and the message "It is used in a trail. Remove it from every trail first." | MD 7, MD 11.6 |
+
+#### Page 12: Trails `/staff/:museumId/quests`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-70 | A list of the museum's trails with status (draft or published), number of steps and number of visitors who started it. | MD 7 |
+| FR-71 | A builder edits title, description, badge name and badge image (uploaded to Cloudinary). | MD 7 |
+| FR-72 | A step is added by choosing an artifact and writing its riddle (20 to 600 characters), hint (5 to 200 characters) and next-location clue (optional; defaults to the next step's zone). Each artifact appears at most once per trail. | MD 7, MD 10.3 |
+| FR-73 | Steps can be reordered by drag and drop and by Move up / Move down buttons, and removed. | MD 7, MD 14 |
+| FR-74 | Publish requires at least 3 steps, a riddle and hint on every step, and at least one accepted answer on every artifact used. Otherwise the API returns 400 `PUBLISH_REQUIREMENTS` and the page lists what is missing. | MD 7, MD 11.7 |
+| FR-75 | Unpublish is allowed at any time. | MD 7 |
+| FR-76 | While any visitor has a published trail in progress, its steps cannot be reordered or removed (409 `QUEST_IN_PROGRESS`), but riddle and hint text can still be edited. The page explains this when it happens. | MD 5, MD 11.7 |
+| FR-77 | A draft that no visitor has started can be deleted. Any other delete returns 409. | MD 11.7 |
+
+#### Page 13: Reports `/staff/:museumId/reports`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-78 | A form requests a report for a date range. Validation on change: both dates required, "from" not after "to", range at most 366 days. | MD 7 |
+| FR-79 | Submitting returns 202 at once with the report in status `QUEUED`. When the job finishes, a "Report ready" (or "A report failed") notification arrives over WebSocket and the list updates. | MD 7, MD 12.2 |
+| FR-80 | A paginated list shows daily and custom reports with range, type, status and created time, with a filter by type. | MD 7 |
+| FR-81 | A ready report opens in a readable view with the dashboard metrics for its range plus top artifacts, hardest steps and completion rate, and can be downloaded as CSV. Downloading a report that is not ready returns 409. | MD 7, MD 11.8 |
+
+### 3.5 Super admin pages
+
+All admin pages sit inside a dark band titled "MuseQuest platform" with three tabs: Platform, Users, Museums (MD 7).
+
+#### Page 14: Platform `/admin`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-82 | Totals across all museums: museums, visitors, curators, trails published, steps solved, trails completed. | MD 7 |
+| FR-83 | Charts of new sign-ups per day for the last 30 days and steps solved per day across the platform. | MD 7 |
+| FR-84 | A background jobs panel shows counts per queue and state (created, active, completed, failed) for `daily-report` and `report-generate`, and the last 10 jobs with status and duration. | MD 7, MD 12.2 |
+| FR-85 | A failed job has a Retry button that calls `POST /admin/jobs/:jobId/retry`. Job state changes arrive live from room `admin`. | MD 7, MD 12.1 |
+
+#### Page 15: Users `/admin/users`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-86 | Search by name or email, filter by role and by status, server-side pagination at 20 per page. | MD 7 |
+| FR-87 | Changing a user's role asks for confirmation. The change revokes that user's refresh tokens, so the new role applies at their next sign-in. | MD 7, MD 11.9 |
+| FR-88 | Deactivate and reactivate ask for confirmation. Deactivation revokes the user's refresh tokens and blocks sign-in and refresh. | MD 3, MD 11.9 |
+| FR-89 | A super admin can create a staff account (curator or super admin) with name, email and temporary password, and optionally assign museums. | MD 7 |
+| FR-90 | A super admin cannot change their own role or deactivate themselves (409). | MD 7 |
+
+#### Page 16: Museums management `/admin/museums`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-91 | A list of all museums, including inactive ones, with search and city filter and server-side pagination. | MD 7 |
+| FR-92 | Add and edit museums: name, slug (generated from the name, editable, unique; a taken slug returns 409), city, description, cover photo uploaded to Cloudinary, and an active flag. Inactive museums are hidden from visitors. | MD 7, MD 11.9 |
+| FR-93 | A multi-select chooses which curators run the museum. Only users with role `CURATOR` can be chosen. | MD 7, MD 11.9 |
+
+### 3.6 Other
+
+#### Page 17: Not found `*`
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-94 | Any URL that matches no route shows the heading "This room isn't on any trail." (browser title "Page not found") with links to Home and Museums. Deep links to real client routes load the app, not a host 404. | MD 7, MD 16.1 |
+
+### 3.7 Backend workflows
+
+#### Authentication
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-95 | `POST /auth/register` creates a `VISITOR`, hashes the password with bcrypt at cost 12, returns the user and an access token, and sets the refresh cookie. | MD 11.3, MD 13.1 |
+| FR-96 | `POST /auth/login` returns 401 with a generic message for a wrong email or password and 403 for a deactivated account. | MD 11.3 |
+| FR-97 | The access token is a JWT signed with HS256, valid for 15 minutes, with payload `{ sub, role }`. | MD 13.1 |
+| FR-98 | The refresh token is a random 256-bit value stored only as a SHA-256 hash, sent as cookie `mq_refresh` (HttpOnly, Secure, SameSite=None, Path=/api/v1/auth), valid for 7 days. | MD 13.1 |
+| FR-99 | Every refresh revokes the used token and issues a new one in the same family. Reuse of a revoked token revokes the whole family and returns 401. | MD 13.1 |
+| FR-100 | `POST /auth/logout` revokes the token and clears the cookie (204). Refresh and logout reject requests whose `Origin` is not in the CORS allowlist. | MD 11.3, MD 13.1 |
+| FR-101 | `GET /auth/me` returns id, display name, email, role and, for curators, their museums. | MD 11.3 |
+
+#### Authorization
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-102 | `authenticate` verifies the JWT, loads the user and rejects inactive users on every protected route. | MD 13.2 |
+| FR-103 | `requireRole` runs on every protected router. Role checks never rely on the frontend alone. | MD 3, MD 13.2 |
+| FR-104 | `requireMuseumAccess` runs on every staff route and resolves the museum from `:museumId`, `:artifactId`, `:questId` or `:reportId`, then checks `museum_curators` (super admins pass). | MD 3, MD 13.2 |
+| FR-105 | Visitor queries always filter by the signed-in user's id, never by a user id sent by the client. | MD 13.2 |
+
+#### Gameplay rules
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-106 | A visitor must start a trail before opening its steps. Starting a published trail creates progress (201); starting it again returns the existing progress (200). An unpublished trail returns 404. | MD 5, MD 11.5 |
+| FR-107 | A step can be opened, hinted or answered only when every earlier step in the trail is solved by this visitor. Otherwise the API returns 403 `STEP_LOCKED` and no riddle text. | MD 5 |
+| FR-108 | A correct answer awards 100 points, plus 50 if the hint was not revealed for that step. Wrong and close answers cost nothing. | MD 5 |
+| FR-109 | Revealing a hint is recorded once per step per progress. Revealing it again returns the same hint without another charge. Hinting a solved step returns 409. | MD 5, MD 11.5 |
+| FR-110 | Answering a solved step returns 409 `STEP_ALREADY_SOLVED` and awards nothing. | MD 5 |
+| FR-111 | Solving the last step sets progress to `COMPLETED`, awards the trail's badge once, and issues one certificate with a unique code such as `MQ-7F3K-9Q2D`. | MD 5 |
+| FR-112 | The step completion, points update, badge award, certificate and events of one correct answer are written in a single database transaction. | MD 10.4, MD 11.5 |
+| FR-113 | After the transaction the server emits `leaderboard:update` to the museum and global leaderboard rooms, `activity:new` to the museum staff room, and `notification` to the visitor's own room. | MD 11.5 |
+| FR-114 | A visitor's total points are the sum of `points_awarded` across their step completions. The museum leaderboard counts only that museum's trails. Ties go to whoever reached the score first. Rank on My quests is the position on the global leaderboard. Super admins do not appear on leaderboards. | MD 3, MD 5 |
+| FR-115 | When a trail is unpublished, visitors who started it keep progress and points but cannot open new steps (403 `QUEST_UNPUBLISHED`). New visitors cannot see or start it. | MD 5, MD 11.5 |
+| FR-116 | The answer endpoint is limited to 20 requests per minute per user (429). | MD 11.5, MD 13.4 |
+| FR-117 | Visitors can fetch only their own certificates through `GET /me/certificates/:code`; any other code returns 404. | MD 11.5 |
+
+#### Answer matching
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-118 | Matching runs on the server only. Accepted answers never appear in any response sent to a visitor. | MD 6, MD 13.3 |
+| FR-119 | Normalization, applied to stored answers when saved and to visitor input: trim, collapse spaces, lowercase; remove punctuation and the words "the, king, queen, god, goddess, statue, of, pharaoh" and their Arabic equivalents listed in MD 6; remove Arabic diacritics and tatweel; treat أ إ آ ا as ا, ى as ي, ة as ه. | MD 6 |
+| FR-120 | Ordinals i/1/first/الأول through iv/4/fourth/الرابع are treated as the same token, and ramses/ramesses/rameses as one spelling family. | MD 6 |
+| FR-121 | The result is `CORRECT` if the normalized input equals a normalized accepted answer; `CLOSE` if it matches only after removing the ordinal from both and the ordinals differ or one is missing; `WRONG` otherwise. | MD 6 |
+| FR-122 | A wrong answer logs `ANSWER_WRONG`. A close answer logs `ANSWER_CLOSE` and is not counted as wrong. | MD 4, MD 6 |
+| FR-123 | The normalized form is stored in `artifact_answers.normalized`, unique per artifact. | MD 6, MD 10.3 |
+
+#### Real-time updates (advanced workflow 1)
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-124 | The client sends the access token in `auth.token` during the Socket.IO handshake. Anonymous connections may join only the public leaderboard rooms. | MD 11.10 |
+| FR-125 | The server checks every room join with the same rules as the REST middleware: `museum:<id>:staff` for curators of that museum and super admins, `user:<id>` for that user, `admin` for super admins. | MD 11.10 |
+| FR-126 | Events: `leaderboard:update` (top 10), `activity:new` (type, visitor name, artifact, time), `report:ready` and `report:failed` (report id, range), `notification` (`BADGE_EARNED` or `QUEST_COMPLETED`), `job:update` (job id, queue, state). | MD 11.10 |
+| FR-127 | The client reconnects with backoff, refreshes the access token and rejoins rooms after expiry, and ignores duplicate events by id. When the socket is down, pages still work through REST and refetch on focus. | MD 12.1 |
+
+#### Background jobs and reports (advanced workflow 2)
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-128 | Queue `daily-report` runs on cron `0 7 * * *` in time zone Africa/Cairo. For every active museum it builds the previous day's report, stores it as type `DAILY`, and emits `report:ready` to that museum's staff room. | MD 12.2 |
+| FR-129 | `POST /staff/museums/:museumId/reports` with `{ from, to }` returns 202 with the report id and status `QUEUED`, and enqueues `report-generate`. | MD 11.8, MD 12.2 |
+| FR-130 | The worker sets status `RUNNING`, runs the aggregate queries, stores the result, then sets `READY`, or `FAILED` with the error message, and emits the matching event. | MD 12.2 |
+| FR-131 | Jobs retry 3 times with exponential backoff. Failed jobs stay visible and retryable on the Platform page. | MD 12.2 |
+| FR-132 | The CSV download is produced from the stored result on request (`text/csv` attachment). | MD 12.2 |
+
+#### Cloud file uploads (advanced workflow 3)
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-133 | Artifact photos (curator), badge images (curator) and museum covers (super admin) upload through the backend, never directly from the browser. The Cloudinary secret stays on the server. | MD 12.3 |
+| FR-134 | The backend accepts files up to 5 MB (413 above) and checks the type by file signature, accepting only JPEG, PNG and WebP (415 otherwise). | MD 11.6, MD 12.3 |
+| FR-135 | Artifact photos are stored in folder `musequest/<museumId>/artifacts`. The `url` and `public_id` are saved; the Cloudinary asset is deleted when the photo, artifact, badge image or cover is deleted or replaced. | MD 11.6, MD 12.3 |
+| FR-136 | Images are delivered with Cloudinary transformations `f_auto,q_auto,w_<size>`. | MD 12.3 |
+| FR-137 | Upload endpoints are limited to 30 requests per hour per user. | MD 13.4 |
+
+#### Analytics, health, API conventions and seed data
+
+| ID | Requirement | Source |
+|---|---|---|
+| FR-138 | Overview metrics are computed with grouped aggregate queries over `activity_events`, `quest_steps` and `artifacts` (`GROUP BY date_trunc('day', created_at)`). | MD 11.8 |
+| FR-139 | `GET /api/health` returns 200 with `status`, `db`, `jobs`, `uptimeSeconds`, `version` and `time` after running `SELECT 1` and checking pg-boss is started, or 503 naming the failing part. | MD 11.2 |
+| FR-140 | List endpoints accept `page` (from 1) and `pageSize` (default 20, max 50) and return `{ data, meta: { page, pageSize, total, totalPages } }`. Sorting uses `sort=field` or `sort=-field` from an allowlist per endpoint. | MD 11.1 |
+| FR-141 | All errors pass through one central error handler and use the format `{ error: { code, message, details? } }`. Production responses never include stack traces. Unknown routes return 404. | MD 9, MD 11.1 |
+| FR-142 | Every request body, query string and path parameter is validated with Zod before it reaches the service layer. Invalid input returns 400 `VALIDATION_ERROR` with per-field details. | MD 10.4 |
+| FR-143 | `npm run seed` loads, idempotently: one demo account per role from environment variables; the GEM with 26 artifacts, accepted answers and 3 published trails from `gem-riddles.json`; a second smaller museum with 6 artifacts and 1 trail; around 120 demo visitors with progress spread over the last 90 days; and a few past daily reports. | MD 10.7 |
 
 ## 4. Non-functional requirements
 
 ### 4.1 Security
 
-| ID | Requirement | Verification |
+| ID | Requirement | Source |
 |---|---|---|
-| NFR-S1 | Passwords hashed with bcrypt, cost 12, per-password salt; never returned or logged. | `server/src/routes/auth.js`, `users.js` |
-| NFR-S2 | Access tokens are HS256 JWTs (15 min) in an HttpOnly, SameSite=Strict, Secure (production) cookie scoped to `/api`; refresh tokens are random 48-byte values stored as SHA-256 hashes, valid 7 days, rotated on every use with reuse detection by token family. | `server/src/services/tokens.js` |
-| NFR-S3 | Authorisation is enforced on the server for every protected route by role (`authorize`) and by museum membership (`museumAccess`, `assertMuseumAccess`). | `server/tests/rbac.test.js` |
-| NFR-S4 | All input is validated with zod schemas (types, lengths, patterns, enums); unknown fields are dropped. | `server/src/middleware/validate.js` |
-| NFR-S5 | SQL injection is prevented: every query is parameterised; dynamic `ORDER BY` uses whitelisted maps only. | `server/src/lib/pagination.js`, routes |
-| NFR-S6 | Stored XSS is prevented: HTML is stripped from every incoming string (except passwords); React escapes output. | `server/src/middleware/sanitize.js` |
-| NFR-S7 | CSRF: SameSite=Strict cookies plus an `Origin` check on state-changing requests (`403 CSRF`). CORS allows only configured origins with credentials. | `server/src/app.js` |
-| NFR-S8 | Security headers: helmet on the API; CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy and Permissions-Policy (camera self only) on every response. | `vercel.json` |
-| NFR-S9 | Rate limiting shared across instances: 120 req/min per user or IP on the API, 10/min per IP on register, login and refresh, 30/min per user on answers; `429` with `Retry-After`. | `server/src/middleware/rateLimit.js` |
-| NFR-S10 | Uploads are limited to 4 MB, one file, and checked by magic bytes (JPEG, PNG, WebP). JSON bodies are limited to 100 kB. | `server/src/services/storage.js` |
-| NFR-S11 | Account enumeration is prevented by identical login error messages. | `auth.test.js` |
-| NFR-S12 | The database is reached with a least-privilege role; the Supabase Data API is locked out with RLS enabled and no policies (migration 004). | `server/infra/supabase-setup.sql`, `server/migrations/004_lock_down_data_api.sql` |
-| NFR-S13 | Real-time broadcasts carry no private data, only the topic, event name and timestamp. | `server/src/services/realtime.js` |
-| NFR-S14 | No secret is committed; configuration comes from environment variables, and production refuses to start without the JWT secrets. | `server/src/config.js` |
+| NFR-1 | All traffic uses HTTPS (Vercel, Render) and TLS to the database (Supabase). | MD 13.3, MD 16.1 |
+| NFR-2 | Passwords are hashed with bcrypt at cost 12. Refresh tokens are stored only as hashes. Secrets exist only in environment variables, and the server refuses to start if a required variable is missing (validated with Zod at startup). | MD 13.1, MD 13.5 |
+| NFR-3 | `helmet` sets security headers. CORS allows only origins listed in `CORS_ORIGINS`, never `*`, with credentials enabled. | MD 13.3 |
+| NFR-4 | Rate limits: 300 requests per 15 minutes per IP globally; 10 per 15 minutes per IP on login and register; 30 per 15 minutes per IP on refresh; 20 per minute per user on answers; 30 per hour per user on uploads. `trust proxy` is set to 1 so client IPs are correct behind Render's proxy. | MD 13.4 |
+| NFR-5 | Injection: Prisma parameterized queries only. XSS: React escapes all output, `dangerouslySetInnerHTML` is not used, and staff free text (riddles, descriptions, facts) is stripped of all tags with `sanitize-html` before storing. | MD 13.3 |
+| NFR-6 | JSON request bodies are limited to 100 kb. | MD 9 |
+| NFR-7 | Request logs (pino) never contain passwords or tokens. Failed logins are logged. | MD 13.3 |
+| NFR-8 | The server never fetches user-supplied URLs. | MD 13.3 |
+| NFR-9 | CI runs `npm audit --audit-level=high` and a gitleaks secret scan; either failing fails the build. `.env` is git-ignored and `.env.example` holds placeholders only. | MD 13.5, MD 16.2 |
+| NFR-10 | Swagger UI is disabled or protected in production. | MD 13.3 |
 
-### 4.2 Performance
+### 4.2 Accessibility and responsive design
 
-| ID | Requirement |
+| ID | Requirement | Source |
+|---|---|---|
+| NFR-11 | Every page meets WCAG 2.1 AA: text contrast at least 4.5:1, and 3:1 for large text and UI components. axe (`@axe-core/playwright`) reports no AA violations. | MD 14 |
+| NFR-12 | Layouts work without horizontal scrolling at exactly 1440, 768 and 375 px. Playwright runs the main flows in three viewport projects. | MD 14 |
+| NFR-13 | Every action is reachable with Tab, Enter, Space and Escape, with a visible focus ring. Modals trap focus and return it on close. | MD 14 |
+| NFR-14 | Every input has a label; required fields are marked in text; errors are linked with `aria-describedby` and announced. | MD 14 |
+| NFR-15 | Color is never the only signal of state. Solved steps carry an icon and text. | MD 14 |
+| NFR-16 | Artifact photos require alt text; decorative images have empty alt. | MD 12.3, MD 14 |
+| NFR-17 | `prefers-reduced-motion` turns off the 3D animation and page transitions. | MD 14 |
+| NFR-18 | The document language is `lang="en"`; Arabic answer text is shown with `dir="rtl"`. | MD 14 |
+| NFR-19 | No `console.error` appears during the main flows; a Playwright check fails the run if one does. | MD 14 |
+
+### 4.3 Performance
+
+| ID | Requirement | Source |
+|---|---|---|
+| NFR-20 | Every list and dashboard query is served by an index listed in `docs/ERD.md` (MD 10.5). Lists are paginated on the server with a maximum page size of 50. Dashboard query speed is checked against the full seeded data set before the final milestone. | MD 10.5, MD 11.1, MD 19 |
+
+Report building runs in a background job, so a long date range never blocks an HTTP request (MD 12.2). Images are resized and compressed by Cloudinary per request (FR-136). The master document sets no numeric response-time targets, so none are stated here.
+
+### 4.4 Availability and cold starts
+
+| ID | Requirement | Source |
+|---|---|---|
+| NFR-21 | The deployed system has zero cold-start crashes. Either a paid Render instance that does not sleep is used for the defense period, or a scheduled GitHub Action (`keep-warm.yml`) calls `/api/health` every 10 minutes. | MD 16.3 |
+| NFR-22 | Render's health check uses `/api/health`. The deploy workflow fails if the health check does not return 200 after deployment. | MD 16.2 |
+| NFR-23 | The daily report job depends on the server being awake at 07:00 Cairo time, which NFR-21 ensures. | MD 16.3 |
+| NFR-24 | Database migrations run with `prisma migrate deploy` in the Render build step before the server starts. The production database is never changed by hand. | MD 10.6 |
+
+### 4.5 Maintainability and quality
+
+| ID | Requirement | Source |
+|---|---|---|
+| NFR-25 | The code is a monorepo with `client/`, `server/`, `shared/` (Zod schemas and types used by both sides) and `e2e/`. The server is split into modules per domain. | MD 9 |
+| NFR-26 | TypeScript throughout. CI runs ESLint, `tsc --noEmit`, tests and builds on every pull request and push to `main`. | MD 16.2 |
+| NFR-27 | At least 15 automated tests pass in CI; 31 are planned: 18 backend (Jest + Supertest against a real PostgreSQL container), 8 frontend (Jest + React Testing Library), 5 end-to-end (Playwright). | MD 15 |
+| NFR-28 | Work goes through feature branches and pull requests with at least one reviewer from another member. Commits follow Conventional Commits. `main` is protected. | MD 16.2, MD 20 |
+| NFR-29 | Database column lengths match the Zod limits used for validation. | MD 10.4 |
+| NFR-30 | The API contract in `docs/openapi.yaml` is kept in step with the code and served by Swagger UI at `/api/docs` outside production. | MD 8, MD 11 |
+
+## 5. External interfaces
+
+### 5.1 User interface
+
+A responsive React SPA. Page layouts at desktop and mobile widths are in `docs/wireframes.md`. Shared components include Button, DataTable, Pagination, FilterBar, StatCard, ChartCard, Modal, Toast and FormField (MD 9).
+
+### 5.2 REST API
+
+- Base path `/api/v1`; health check at `/api/health` (MD 11.1).
+- JSON in and out. Dates in ISO 8601 UTC.
+- Authentication with `Authorization: Bearer <accessToken>`; the refresh token travels only in the `mq_refresh` httpOnly cookie.
+- Status codes: 200, 201, 202 (report queued), 204, 400, 401, 403, 404, 409, 413, 415, 429, 500, 503 (MD 11.1).
+- Resource groups: auth, public museums and leaderboards, visitor gameplay, staff artifacts, staff quests, staff analytics and reports, admin (MD 11.3 to 11.9).
+- The full contract with request and response schemas and error codes is `docs/openapi.yaml`.
+
+### 5.3 Socket.IO
+
+Namespace `/`, on the same origin as the API, over `wss` in production (MD 11.10).
+
+| Room | Who may join | Events |
+|---|---|---|
+| `leaderboard:global` | anyone | `leaderboard:update` |
+| `leaderboard:museum:<museumId>` | anyone | `leaderboard:update` |
+| `museum:<museumId>:staff` | curators of that museum, super admins | `activity:new`, `report:ready`, `report:failed` |
+| `user:<userId>` | that user | `notification` |
+| `admin` | super admins | `job:update` |
+
+### 5.4 Cloudinary
+
+Used through its Node SDK from the server only, with `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET`. The server uploads image buffers (from multer memory storage), stores the returned `secure_url` and `public_id`, and deletes by `public_id`. The browser loads images from Cloudinary's delivery URLs with `f_auto,q_auto,w_<size>` (MD 12.3).
+
+### 5.5 PostgreSQL
+
+PostgreSQL 16 on Supabase, reached with `DATABASE_URL` over TLS through Prisma. The application schema has 17 tables (see `docs/ERD.md`). pg-boss keeps its queue tables in a separate `pgboss` schema in the same database. Production and staging/CI use separate Supabase branches (MD 10, MD 16.1).
+
+### 5.6 Hosting and CI
+
+Frontend on Vercel (deploys `main`; pull requests get preview URLs; a rewrite sends deep links to `index.html`). Backend on Render (deploy hook triggered by `deploy.yml` after CI passes). GitHub Actions workflows `ci.yml`, `deploy.yml` and `keep-warm.yml` (MD 16).
+
+## 6. Out of scope
+
+The following are not built (MD 18):
+
+- QR codes, NFC, GPS, Bluetooth beacons or photo recognition to prove presence.
+- A Scan page.
+- Email of any kind, including password reset and emailed reports. Reports are delivered in the app.
+- Payments.
+- Chat between users.
+- A native mobile app. The site is responsive instead.
+- Social login.
+- A public certificate verification page.
+- A multilingual interface. Riddles are in English; Arabic is accepted only as answer text.
+- Fuzzy typo matching beyond the normalization rules in FR-119 to FR-121.
+- Roles beyond the three.
+- Comments, reviews or ratings on museums.
+
+## 7. Traceability to the course PDF
+
+| PDF section | Covered by |
 |---|---|
-| NFR-P1 | Every route is lazy-loaded; the 3D scene, QR scanner (`html5-qrcode`), QR generator (`qrcode`) and Supabase client are loaded only when needed. |
-| NFR-P2 | The landing content becomes usable after fonts and scene load, and never later than 4 s, even if the 3D scene has not finished. |
-| NFR-P3 | Lists are paginated on the server (page size 1 to 100, default 20); search inputs are debounced (300 ms). |
-| NFR-P4 | Queries that drive the dashboards and the game are backed by indexes (see `ERD.md`); counts and aggregates are computed in SQL, not in JavaScript. |
-| NFR-P5 | Hashed static assets are cached for one year (`Cache-Control: public, max-age=31536000, immutable`). |
-| NFR-P6 | Report generation never blocks a request: the API answers `202` and work continues after the response. |
-
-### 4.3 Accessibility (WCAG 2.1 AA)
-
-| ID | Requirement |
-|---|---|
-| NFR-A1 | Text and interactive elements meet AA contrast (4.5:1 for body text, 3:1 for large text and UI components) on the dark theme. |
-| NFR-A2 | Everything is operable by keyboard with a visible focus indicator; a "Skip to content" link is the first focusable element on every page. |
-| NFR-A3 | Landmarks (`header`, `nav`, `main`), one `h1` per page and a logical heading order. |
-| NFR-A4 | Every form control has a label; errors are announced (`role="alert"`), linked with `aria-describedby` and flagged with `aria-invalid`; validation runs while typing, not only on submit. |
-| NFR-A5 | Dynamic content (leaderboard, live feed, scan results, report status) uses `aria-live` regions. |
-| NFR-A6 | Charts have text alternatives (the funnel has a visually hidden data table; KPIs are a definition list). |
-| NFR-A7 | Motion respects `prefers-reduced-motion`; the 3D journey has a static fallback. |
-| NFR-A8 | The game never depends on the camera: typing the code is always available. |
-| NFR-A9 | Icons are decorative (`aria-hidden`) or have a text label; toggles expose `aria-pressed` or `aria-expanded`. |
-
-### 4.4 Responsiveness
-
-| ID | Requirement |
-|---|---|
-| NFR-R1 | Every screen works at 1440 px, 768 px and 375 px wide with no horizontal scrolling of the page (wide data tables scroll inside their own container). |
-| NFR-R2 | Below 900 px the top navigation collapses behind a "Menu" button; the scan page and museum page stack into one column. |
-| NFR-R3 | Below 1024 px the dashboard grid goes from three to two columns, below 600 px to one; filter fields take the full width. |
-| NFR-R4 | On phones, hero buttons are full width, section-dot labels are hidden and touch targets stay at least 22 px (section dots); buttons are at least 44 px tall (36 px for the small variant) and riddle answer options 52 px. |
-
-### 4.5 Reliability and availability
-
-| ID | Requirement |
-|---|---|
-| NFR-REL1 | Jobs are claimed with `FOR UPDATE SKIP LOCKED` so two workers never run the same job; a failed job is retried after 30 s x attempt and marked `failed` after 3 attempts, with the error recorded. |
-| NFR-REL2 | A failed real-time broadcast never fails the request that caused it; clients also refetch periodically (leaderboard 60 s, notifications 120 s, pending reports 4 s). |
-| NFR-REL3 | Multi-row writes (staff account with museums, challenge with answers and prerequisites, role change with session revocation, refresh-token rotation) run in transactions. |
-| NFR-REL4 | Database constraint violations become `400` or `409`, never `500`. |
-| NFR-REL5 | Production is checked after every deployment by the CI smoke job against `/api/health`. |
-
-### 4.6 Maintainability
-
-| ID | Requirement |
-|---|---|
-| NFR-M1 | One router per resource, shared middleware (auth, validation, sanitising, rate limiting, errors) and services (tokens, jobs, realtime, storage, notifications). |
-| NFR-M2 | Versioned API under `/api/v1`, documented in `docs/openapi.yaml`. |
-| NFR-M3 | Schema evolves only through numbered SQL migrations recorded in `schema_migrations`; migrations run on every Vercel build. |
-| NFR-M4 | Automated tests: 33 API integration tests on in-memory Postgres (PGlite) and 13 React component tests; CI runs them, the production build and `npm audit` on every pull request and push to `main`. |
-| NFR-M5 | Git workflow: feature branches (`feature/backend-api`, `feature/frontend`, `feature/devops`), conventional commit messages, merge to `main` through reviewed pull requests. |
-
----
-
-## 5. Advanced workflows
-
-### 5.1 Real-time updates over WebSockets (Supabase Realtime broadcast)
-
-The API publishes a broadcast from Postgres with `public.mq_broadcast(payload, event, topic)`, a `SECURITY DEFINER` wrapper around `realtime.send()` so the app role needs no rights on the `realtime` schema. Browsers subscribe with `@supabase/supabase-js` (`useLiveTopic` in `client/src/lib/realtime.js`). Messages say only what changed and where; the client then refetches through the REST API, so role checks still decide what each person sees.
-
-| Topic | Event | Sent when | Listener |
-|---|---|---|---|
-| `leaderboard` | `score` | A challenge is solved | Leaderboard component (landing, museum page): refetch and gold flash |
-| `museum:<id>` | `scan` | A player scans an artifact of the museum | Curator overview live feed and stats |
-| `museum:<id>` | `challenge_solved` | A player solves a step | Curator overview |
-| `museum:<id>` | `quest_completed` | A player finishes a quest | Curator overview, notification bell |
-| `museum:<id>` | `report_ready` | A report row is stored | Reports page, overview feed, notification bell |
-
-```mermaid
-sequenceDiagram
-  participant V as Visitor browser
-  participant API as Express API (Vercel)
-  participant DB as Postgres
-  participant RT as Supabase Realtime
-  participant C as Curator browser
-  C->>RT: subscribe museum:1 (WebSocket)
-  V->>API: POST /play/challenges/12/answer
-  API->>DB: check answer, update progress, award badges
-  API->>DB: SELECT mq_broadcast('{...}', 'challenge_solved', 'museum:1')
-  DB->>RT: realtime.send
-  RT-->>C: broadcast challenge_solved
-  API-->>V: 200 { correct, pointsGained, breakdown, ... }
-  C->>API: GET /dashboard/museums/1/stats
-  API-->>C: fresh totals
-```
-
-### 5.2 Background job queue and daily reports (Vercel Cron)
-
-The `jobs` table is the queue. Producers insert a row and return; the worker (`processJobs` in `server/src/services/jobs.js`) claims rows with `FOR UPDATE SKIP LOCKED`, runs the handler, and records `done` or retries with back-off up to 3 attempts.
-
-```mermaid
-sequenceDiagram
-  participant C as Curator browser
-  participant API as Express API
-  participant DB as Postgres (jobs, reports)
-  participant CR as Vercel Cron
-  C->>API: POST /museums/1/reports { from, to }
-  API->>DB: INSERT jobs (museum_report, pending)
-  API-->>C: 202 { job: { id, status: pending } }
-  Note over API: waitUntil(processJobs({ limit: 5 })) runs after the response
-  API->>DB: claim job (FOR UPDATE SKIP LOCKED), aggregate, INSERT reports
-  API->>DB: INSERT notifications for museum staff, broadcast report_ready
-  CR->>API: GET /api/v1/jobs/cron (Bearer CRON_SECRET), daily 05:00 UTC
-  API->>DB: enqueue daily_reports, then process up to 50 jobs
-  Note over DB: daily_reports enqueues one museum_report per active museum for yesterday
-```
-
-### 5.3 Cloud image uploads (Vercel Blob)
-
-```mermaid
-sequenceDiagram
-  participant C as Curator browser
-  participant API as Express API (multer, memory, 4 MB)
-  participant B as Vercel Blob
-  participant DB as Postgres
-  C->>API: POST /artifacts/7/image (multipart "image")
-  API->>API: role + museum check, size limit, magic-byte check
-  API->>B: put museums/1/artifacts/7-<random>.webp (public)
-  B-->>API: CDN URL
-  API->>DB: UPDATE artifacts SET image_url, updated_at
-  API-->>C: 201 { artifact: { imageUrl, ... } }
-```
-
-Without `BLOB_READ_WRITE_TOKEN` (local development and tests) the same code path writes to `server/uploads` and serves `/uploads/...`, so the flow can be exercised end to end. The CSP allows images from `*.public.blob.vercel-storage.com`.
-
----
-
-## 6. External interface requirements
-
-- **User interface:** see [`wireframes.md`](./wireframes.md). Dark theme in the team's palette (gold, lapis blue, faience turquoise, warm black, sand).
-- **Software interface:** REST/JSON over HTTPS, documented in [`openapi.yaml`](./openapi.yaml). Supabase Realtime over WebSocket (`wss://*.supabase.co`). Vercel Blob HTTP API through `@vercel/blob`.
-- **Hardware interface:** device camera through the browser (`getUserMedia`), optional.
-- **Communication:** HTTPS only in production (HSTS with preload).
-
----
-
-## 7. Traceability to the course specification
-
-Section headings 2.1 to 2.5 follow the course specification's grouping (front end, back end and API, database, security, advanced features and deployment). Each row points to where the item is implemented.
-
-### 7.1 Section 2.1: Front end
-
-| Specification item | Implemented in | Requirements |
-|---|---|---|
-| Component-based SPA framework | `client/src/main.jsx`, `client/src/App.jsx`, `client/src/components/*` | C-1 |
-| Client-side routing with protected routes by role | `client/src/App.jsx`, `client/src/auth/ProtectedRoute.jsx`, `client/src/auth/AuthContext.jsx` | FR-6 |
-| Forms with real-time validation and clear errors | `client/src/lib/useForm.js`, `client/src/lib/validators.js`, `client/src/components/Field.jsx`, `client/src/pages/Register.jsx` | FR-1, NFR-A4 |
-| Data fetching with loading, empty and error states | `client/src/lib/api.js`, `client/src/components/States.jsx` | FR-8, FR-24 |
-| Responsive layout at 1440, 768 and 375 px | `client/src/styles/app.css`, `client/src/styles/landing.css` | NFR-R1 to NFR-R4 |
-| WCAG 2.1 AA accessibility | Skip links in `AppShell.jsx` and `Landing.jsx`, `Field.jsx`, `charts.jsx`, `SectionDots.jsx` | NFR-A1 to NFR-A9 |
-| Dashboards with charts | `client/src/pages/dashboard/DashboardHome.jsx`, `client/src/components/charts.jsx`, `client/src/pages/admin/AdminHome.jsx` | FR-31, FR-38 |
-| Tables with filtering, sorting and pagination | `client/src/pages/dashboard/Activity.jsx`, `client/src/pages/admin/AdminUsers.jsx`, `client/src/components/Pagination.jsx` | FR-33, FR-41 |
-| Immersive landing experience | `client/src/pages/Landing.jsx`, `client/src/components/three/*` | FR-7 |
-| Front-end tests | `client/src/test/*.test.jsx` | NFR-M4 |
-
-### 7.2 Section 2.2: Back end and REST API
-
-| Specification item | Implemented in | Requirements |
-|---|---|---|
-| RESTful, versioned API | `server/src/app.js` (`/api/v1`), `server/src/routes/*.js`, `docs/openapi.yaml` | NFR-M2 |
-| CRUD for the main resources | `museums.js`, `users.js`, `artifacts.js`, `quests.js` | FR-24 to FR-30, FR-39 to FR-42 |
-| Server-side validation | `server/src/middleware/validate.js` + zod schemas in each router | NFR-S4 |
-| Central error handling with proper status codes | `server/src/lib/errors.js`, `server/src/middleware/errorHandler.js` | FR-45 |
-| Server-side pagination, filtering and sorting | `server/src/lib/pagination.js`; list endpoints in `museums.js`, `users.js`, `artifacts.js`, `dashboard.js`, `reports.js` | FR-8, FR-24, FR-33, FR-41 |
-| Business logic on the server (scoring, unlocking) | `server/src/routes/play.js` | FR-13 to FR-18 |
-| API documentation | `docs/openapi.yaml` | NFR-M2 |
-| API tests | `server/tests/*.test.js` | NFR-M4 |
-
-### 7.3 Section 2.3: Database
-
-| Specification item | Implemented in | Requirements |
-|---|---|---|
-| Relational schema in 3NF with PK/FK constraints | `server/migrations/001_initial_schema.sql`, `002_jobs_reports_notifications.sql` | `ERD.md` |
-| Many-to-many relationships | `museum_staff`, `challenge_prerequisites`, `progress`, `user_badges` (`001_initial_schema.sql`) | FR-12, FR-18, FR-40 |
-| Integrity constraints (CHECK, UNIQUE, cascades) | `001_initial_schema.sql`, `002_jobs_reports_notifications.sql` | NFR-REL4 |
-| Indexes for the main queries | `001_initial_schema.sql`, `002_jobs_reports_notifications.sql` | NFR-P4 |
-| Versioned migrations | `server/src/migrate.js`, `server/scripts/migrate.js`, `server/migrations/*.sql` | NFR-M3 |
-| Seed data | `server/src/seed.js`, `server/src/seedData.js`, `003_reference_badges.sql` | 2.6 |
-| Managed cloud database | Supabase; `server/infra/supabase-setup.sql`, `server/src/db.js` | C-3 |
-| Transactions | `server/src/db.js` (`tx`), used in `users.js`, `quests.js`, `tokens.js`, `jobs.js` | NFR-REL3 |
-
-### 7.4 Section 2.4: Security
-
-| Specification item | Implemented in | Requirements |
-|---|---|---|
-| Authentication with JWT and secure cookies | `server/src/services/tokens.js`, `server/src/routes/auth.js`, `server/src/middleware/auth.js` | FR-2 to FR-4, NFR-S2 |
-| Password hashing | `server/src/routes/auth.js`, `server/src/routes/users.js` (bcrypt, cost 12) | NFR-S1 |
-| Role-based access control (three roles) | `server/src/middleware/auth.js` (`authorize`, `museumAccess`), `client/src/auth/ProtectedRoute.jsx` | FR-6, NFR-S3 |
-| Protection against SQL injection | Parameterised queries in `server/src/db.js` and every router | NFR-S5 |
-| Protection against XSS | `server/src/middleware/sanitize.js`, CSP in `vercel.json` | NFR-S6, NFR-S8 |
-| Protection against CSRF | `server/src/app.js` (origin check), SameSite=Strict cookies | NFR-S7 |
-| Rate limiting | `server/src/middleware/rateLimit.js`, `rate_limits` table | NFR-S9 |
-| Security headers and HTTPS | `helmet` in `server/src/app.js`, `vercel.json` headers | NFR-S8 |
-| Secrets management | `server/src/config.js`, Vercel environment variables | NFR-S14 |
-| Database hardening | `server/infra/supabase-setup.sql`, `server/migrations/004_lock_down_data_api.sql` | NFR-S12 |
-
-### 7.5 Section 2.5: Advanced features and deployment
-
-| Specification item | Implemented in | Requirements |
-|---|---|---|
-| Real-time communication (WebSockets) | `server/src/services/realtime.js`, `mq_broadcast` in `server/infra/supabase-setup.sql`, `client/src/lib/realtime.js`, `client/src/components/Leaderboard.jsx`, `client/src/pages/dashboard/DashboardHome.jsx` | FR-10, FR-32, 5.1 |
-| Background jobs and scheduled tasks | `server/src/services/jobs.js`, `server/src/routes/reports.js`, `jobs` table, `crons` in `vercel.json` | FR-34, FR-35, 5.2 |
-| Cloud file uploads | `server/src/services/storage.js`, `server/src/routes/artifacts.js`, `client/src/pages/dashboard/Artifacts.jsx` | FR-26, 5.3 |
-| Notifications | `server/src/services/notifications.js`, `server/src/routes/notifications.js`, `client/src/components/NotificationsBell.jsx` | FR-37 |
-| Cloud deployment | `vercel.json`, `api/index.js`; https://musequest.vercel.app | C-4 |
-| CI/CD pipeline | `.github/workflows/ci.yml` (tests, build, audit, production smoke check); Vercel Git integration deploys `main` | NFR-M4, NFR-REL5 |
-| Health monitoring | `GET /api/health` in `server/src/app.js` | FR-44 |
-| Documentation | `docs/SRS.md`, `docs/ERD.md`, `docs/openapi.yaml`, `docs/wireframes.md`, `PRODUCT.md` | |
+| 2.1 Frontend: framework, components, state, routing, guards | FR-1 to FR-9, NFR-25 |
+| 2.1 Responsive at 1440, 768, 375 and WCAG 2.1 AA | NFR-11 to NFR-19 |
+| 2.1 Dashboard with aggregated metrics | FR-56 to FR-60, FR-82 to FR-85 |
+| 2.1 Server-side pagination and multi-criteria filtering | FR-27 to FR-29, FR-62, FR-63, FR-64, FR-80, FR-86, FR-91 |
+| 2.1 Real-time form validation | FR-19, FR-23, FR-49, FR-65, FR-72, FR-78 |
+| 2.2 REST API, versioning, status codes, central errors | FR-139 to FR-142 |
+| 2.2 Secure auth, bcrypt, JWT with refresh rotation | FR-95 to FR-101 |
+| 2.2 Three roles enforced in middleware | Section 2.2, FR-102 to FR-105 |
+| 2.2 Three advanced workflows | FR-124 to FR-137 |
+| 2.3 Database, migrations, seeds, indexes | `docs/ERD.md`, FR-143, NFR-20, NFR-24 |
+| 2.4 OWASP, CORS, rate limits, secrets, tests | NFR-1 to NFR-10, NFR-27 |
+| 2.5 Hosting, HTTPS, CI/CD, health check | NFR-1, NFR-21 to NFR-24, FR-139, section 5.6 |
+| 3 Milestone 1: SRS, ERD, OpenAPI, wireframes | This document, `docs/ERD.md`, `docs/openapi.yaml`, `docs/wireframes.md` |

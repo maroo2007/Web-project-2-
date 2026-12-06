@@ -1,0 +1,276 @@
+{
+  "museums": {
+    "egyptian-museum-tahrir": {
+      "file": "/images/museums/egyptian-museum-tahrir.jpg",
+      "alt": "The salmon-pink neoclassical facade of the Egyptian Museum on Tahrir Square, with its arched central entrance, flanking statues and flags on the roof.",
+      "credit": "Diego Delso, CC BY-SA 3.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Facade_of_the_Egyptian_Museum,_Tahrir_Square,_Cairo,_Egypt1.jpg"
+    },
+    "grand-egyptian-museum": {
+      "file": "/images/museums/grand-egyptian-museum.jpg",
+      "alt": "The Grand Egyptian Museum's entrance, a giant translucent stone pyramid set into a dark facade carved with golden cartouches, under a clear blue sky.",
+      "credit": "Ibrahim.ID, Public domain, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Grand_Egyptian_Museum_-_EGWUG_Trip_(2).jpg"
+    }
+  },
+  "hero": [
+    {
+      "file": "/images/hero/gem-1.jpg",
+      "alt": "Wide view of the Grand Egyptian Museum's long triangular-patterned facade across a sunlit stone plaza, with the hanging obelisk standing at the right.",
+      "credit": "Slyronit, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Grand_Egyptian_Museum_Facade_2.jpg"
+    },
+    {
+      "file": "/images/hero/gem-2.jpg",
+      "alt": "The colossal granite statue of Ramesses II standing over a reflecting pool in the sunlit Grand Hall of the Grand Egyptian Museum.",
+      "credit": "Holger Uwe Schmitt, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:75_Tonnen_wiegt_die_Kolossalstatue_des_Ramses_II_im_Gro%C3%9Fen_%C3%84gyptischen_Museum._04.jpg"
+    },
+    {
+      "file": "/images/hero/gem-3.jpg",
+      "alt": "Seated and standing pharaoh statues lined up along the warm-lit granite steps of the Grand Staircase in the Grand Egyptian Museum.",
+      "credit": "Richard Mortel from Riyadh, Saudi Arabia, CC BY 2.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Grand_Staircase_(GEM).jpg"
+    }
+  ],
+  "artifacts": {
+    "hanging-obelisk": {
+      "file": "/images/artifacts/hanging-obelisk.jpg",
+      "alt": "The red granite obelisk of Ramesses II raised on a dark open stone frame outside the Grand Egyptian Museum, so visitors can walk beneath it.",
+      "credit": "Slyronit, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Hanging_Obelisk_outside_the_Grand_Egyptian_Museum.jpg",
+      "standIn": false
+    },
+    "ramesses-ii-colossus": {
+      "file": "/images/artifacts/ramesses-ii-colossus.jpg",
+      "alt": "The towering pink granite statue of Ramesses II, wearing the double crown and striding forward, reflected in a pool in the Grand Egyptian Museum's Grand Hall.",
+      "credit": "Holger Uwe Schmitt, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:75_Tonnen_wiegt_die_Kolossalstatue_des_Ramses_II_im_Gro%C3%9Fen_%C3%84gyptischen_Museum._02.jpg",
+      "standIn": false
+    },
+    "merneptah-column": {
+      "file": "/images/artifacts/merneptah-column.jpg",
+      "alt": "Upper part of a tall granite shaft carved with two columns of hieroglyphs and repeated cartouches of King Merenptah, standing against the Egyptian Museum's red wall.",
+      "credit": "Daniel Mayer, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Egyptian_Museum_-_hieroglyph_column_in_front.jpg",
+      "standIn": true
+    },
+    "heracleion-king": {
+      "file": "/images/artifacts/heracleion-king.jpg",
+      "alt": "Colossal red granite statue of a Ptolemaic king from Thonis-Heracleion, standing with the double crown and a pleated kilt, lit at night in the Grand Egyptian Museum.",
+      "credit": "Mohamed shokry algarnosy, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:%D8%A7%D9%84%D9%85%D8%AA%D8%AD%D9%81_%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A_%D8%A7%D9%84%D9%83%D8%A8%D9%8A%D8%B1_%D9%84%D9%8A%D9%84%D8%A7_%D9%85%D8%AD%D9%85%D8%AF_%D8%B4%D9%83%D8%B1%D9%8A_%D8%A7%D9%84%D8%AC%D8%B1%D9%86%D9%88%D8%B3%D9%8A_40.jpg",
+      "standIn": false
+    },
+    "heracleion-queen": {
+      "file": "/images/artifacts/heracleion-queen.jpg",
+      "alt": "Colossal red granite statue of a Ptolemaic queen from Thonis-Heracleion, shown as Isis with a sun disc and cow horns crown and a close-fitting dress.",
+      "credit": "Mohamed shokry algarnosy, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:%D8%A7%D9%84%D9%85%D8%AA%D8%AD%D9%81_%D8%A7%D9%84%D9%85%D8%B5%D8%B1%D9%8A_%D8%A7%D9%84%D9%83%D8%A8%D9%8A%D8%B1_%D9%84%D9%8A%D9%84%D8%A7_%D9%85%D8%AD%D9%85%D8%AF_%D8%B4%D9%83%D8%B1%D9%8A_%D8%A7%D9%84%D8%AC%D8%B1%D9%86%D9%88%D8%B3%D9%8A_40.jpg",
+      "standIn": false
+    },
+    "senusret-i-ten": {
+      "file": "/images/artifacts/senusret-i-ten.jpg",
+      "alt": "Two pale limestone Osiride statues of Senusret I from Lisht, arms crossed on the chest and wearing the tall white crown, in the Grand Egyptian Museum.",
+      "credit": "Richard Mortel from Riyadh, Saudi Arabia, CC BY 2.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statues_of_Senwosret_I_(ca._1878-1839_BCE)_wearing_the_white_crown_of_Upper_Egypt,_Lisht,_Grand_Egyptian_Museum,_Cairo_(54298955585).jpg",
+      "standIn": false
+    },
+    "senusret-iii": {
+      "file": "/images/artifacts/senusret-iii.jpg",
+      "alt": "Dark granite standing statue of Senusret III with a stern, lined face, wearing a crown and kilt, in the Egyptian Museum in Cairo.",
+      "credit": "Radosław Botev, CC BY 3.0 pl, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Senusret_III_statue_-_Egyptian_Museum_Cairo.jpg",
+      "standIn": false
+    },
+    "hatshepsut": {
+      "file": "/images/artifacts/hatshepsut.jpg",
+      "alt": "Head and shoulders of a red granite kneeling statue of Hatshepsut wearing the nemes headcloth and false beard, with a calm, youthful face.",
+      "credit": "Metropolitan Museum of Art, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Large_Kneeling_Statue_of_Hatshepsut_MET_DP117949.jpg",
+      "standIn": false
+    },
+    "thutmose-iii": {
+      "file": "/images/artifacts/thutmose-iii.jpg",
+      "alt": "Bust of Thutmose III in pale stone with a blue and yellow striped nemes headcloth, a cobra on the brow and a narrow false beard.",
+      "credit": "Metropolitan Museum of Art, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Upper_part_of_a_statue_of_Thutmose_III_MET_07.230.3_11.jpg",
+      "standIn": false
+    },
+    "akhenaten-head": {
+      "file": "/images/artifacts/akhenaten-head.jpg",
+      "alt": "Head of a colossal sandstone statue of Akhenaten from Karnak, with a long face, heavy-lidded eyes, full lips and a tall crown over the nemes.",
+      "credit": "Prof. Mortel, CC BY 2.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Colossal_Statue_of_Amenhotep_IV_from_Karnak,_1356-1350_BCE_(5)_(cropped).jpg",
+      "standIn": false
+    },
+    "amenhotep-iii": {
+      "file": "/images/artifacts/amenhotep-iii.jpg",
+      "alt": "Dark granite seated statue of Amenhotep III in a nemes headcloth, hands resting flat on his knees.",
+      "credit": "APK, CC BY 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Seated_statue_of_Amenhotep_III_-_British_Museum.jpg",
+      "standIn": false
+    },
+    "seti-i": {
+      "file": "/images/artifacts/seti-i.jpg",
+      "alt": "Dark stone statue of Seti I kneeling and holding an offering table in front of him, on a rectangular base.",
+      "credit": "Metropolitan Museum of Art, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue_of_Seti_I_Front_View_MET.png",
+      "standIn": false
+    },
+    "ramesses-iii-standard": {
+      "file": "/images/artifacts/ramesses-iii-standard.jpg",
+      "alt": "Colossal sandstone statue of Ramesses III holding a divine standard, standing against the carved wall of his temple at Karnak.",
+      "credit": "Dennis G. Jarvis, CC BY-SA 2.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Flickr_-_archer10_(Dennis)_-_Egypt-3A-046.jpg",
+      "standIn": true
+    },
+    "seti-ii-standard": {
+      "file": "/images/artifacts/seti-ii-standard.jpg",
+      "alt": "Sandstone statue of Seti II striding forward with a tall standard topped by a ram's head beside him, its pole covered in hieroglyphs.",
+      "credit": "Museo Egizio, Turin, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue_of_Seti_II,_sandstone_-_Museo_Egizio_Turin_C_1383_p02.jpg",
+      "standIn": true
+    },
+    "caracalla": {
+      "file": "/images/artifacts/caracalla.jpg",
+      "alt": "Granite statue of the Roman emperor Caracalla dressed as a pharaoh, with a curly-bearded face, nemes headcloth and short kilt.",
+      "credit": "𐰇𐱅𐰚𐰤, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Caracalla,_M%C4%B1s%C4%B1r_M%C3%BCzesi.jpg",
+      "standIn": false
+    },
+    "sekhmet": {
+      "file": "/images/artifacts/sekhmet.jpg",
+      "alt": "Black granite statue of the lion-headed goddess Sekhmet, crowned with a sun disc and cobra, seated with her hands on her knees.",
+      "credit": "Wilfredo Rodríguez (Wilfredor), CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue_of_Sekhmet,_Gregorian_Egyptian_Museum,_Vatican_Museums.jpg",
+      "standIn": false
+    },
+    "ptah": {
+      "file": "/images/artifacts/ptah.jpg",
+      "alt": "Dark granodiorite standing statue of the god Ptah in a close-fitting skullcap and straight beard, holding a combined sceptre against his chest.",
+      "credit": "Museo Egizio, Turin, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue_of_the_god_Ptah,_granodiorite_-_Museo_Egizio_Turin_C_86_p01.jpg",
+      "standIn": false
+    },
+    "re-horakhty": {
+      "file": "/images/artifacts/re-horakhty.jpg",
+      "alt": "Granite statue of the falcon god Ra-Horakhty, a large standing falcon guarding a royal cartouche carved on its front.",
+      "credit": "Ángel M. Felicísimo from Mérida, España, CC BY 2.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Ra-Horajti_(44782346830).jpg",
+      "standIn": false
+    },
+    "anat": {
+      "file": "/images/artifacts/anat.jpg",
+      "alt": "Granite pair statue of Ramesses II seated beside the goddess Anat, who wears a tall crown, in the Egyptian Museum in Cairo.",
+      "credit": "A. Parrot, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Anat_and_Ramesses_II.JPG",
+      "standIn": false
+    },
+    "amenemhat-iii-sphinx": {
+      "file": "/images/artifacts/amenemhat-iii-sphinx.jpg",
+      "alt": "Black granite sphinx of Amenemhat III with a lion's mane framing a human face and a carved inscription on the base.",
+      "credit": "Djehouty, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:%C3%84gyptisches_Museum_Kairo_2016-03-29_Sphinx-Statue.jpg",
+      "standIn": false
+    },
+    "khafre": {
+      "file": "/images/artifacts/khafre.jpg",
+      "alt": "Upper body of the dark diorite statue of Khafre, wearing the nemes headcloth, with a calm face and a rectangular false beard.",
+      "credit": "Mustang Joe, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue_of_King_Khafre_(53280945214).jpg",
+      "standIn": false
+    },
+    "nefer": {
+      "file": "/images/artifacts/nefer.jpg",
+      "alt": "Painted limestone standing statue of the Old Kingdom official Ranofer, with short dark hair and a white kilt, inside a glass case.",
+      "credit": "tobeytravels, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Ranofer,_Painted_Limestone_Statue,_Case_224_Egyptian_Museum,_Cairo_(1).jpg",
+      "standIn": true
+    },
+    "mut": {
+      "file": "/images/artifacts/mut.jpg",
+      "alt": "Large broken limestone dyad of the god Amun and the goddess Mut seated side by side, both wearing tall crowns.",
+      "credit": "Merytat3n, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Amun_and_Mut_dyad_Egyptian_Museum.jpg",
+      "standIn": false
+    },
+    "tutankhamun": {
+      "file": "/images/artifacts/tutankhamun.jpg",
+      "alt": "Black and gold guardian statue of Tutankhamun with a golden headcloth and collar, holding a gilded staff, against a dark background.",
+      "credit": "Habib M'henni, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:GEM,_December_22nd,_2025,_by_Dyolf77,_ZVE07699.jpg",
+      "standIn": false
+    },
+    "selket": {
+      "file": "/images/artifacts/selket.jpg",
+      "alt": "Gilded wooden statue of the goddess Selket with a scorpion on her head, arms stretched out to protect Tutankhamun's golden canopic shrine.",
+      "credit": "Djehouty, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:%C3%84gyptisches_Museum_Kairo_2016-03-29_Tutanchamun_Grabschatz_02.jpg",
+      "standIn": false
+    },
+    "anubis": {
+      "file": "/images/artifacts/anubis.jpg",
+      "alt": "Black wooden figure of the jackal god Anubis lying on a gilded shrine, with gold-trimmed ears and collar, from Tutankhamun's tomb.",
+      "credit": "Ovedc, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:By_ovedc_-_Egyptian_Museum_(Cairo)_-_219.jpg",
+      "standIn": false
+    },
+    "narmer-palette": {
+      "file": "/images/artifacts/narmer-palette.jpg",
+      "alt": "Detail of the grey siltstone Narmer Palette showing King Narmer in the white crown raising a mace over a captive, with the Horus falcon above.",
+      "credit": "Djehouty, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:%C3%84gyptisches_Museum_Kairo_2019-11-09_Narmer-Palette_11.jpg",
+      "standIn": false
+    },
+    "menkaure-triad": {
+      "file": "/images/artifacts/menkaure-triad.jpg",
+      "alt": "Dark greywacke triad of King Menkaure standing between the goddess Hathor and a nome goddess, carved against a stone back slab.",
+      "credit": "Warren LeMay from Cincinnati, OH, United States, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue,_Egyptian_Museum,_al-Q%C4%81hirah,_CG,_EGY_(47908985571).jpg",
+      "standIn": false
+    },
+    "rahotep-nofret": {
+      "file": "/images/artifacts/rahotep-nofret.jpg",
+      "alt": "Painted limestone seated statues of Prince Rahotep with reddish-brown skin and Princess Nofret in a white robe and black wig, with inlaid eyes.",
+      "credit": "Warren LeMay from Cincinnati, OH, United States, CC0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Rahotep_and_Nofret_Statue,_Egyptian_Museum,_al-Q%C4%81hirah,_CG,_EGY_(47856923342).jpg",
+      "standIn": false
+    },
+    "sheikh-el-balad": {
+      "file": "/images/artifacts/sheikh-el-balad.jpg",
+      "alt": "Close-up of the wooden head of the Sheikh el-Balad statue of Kaaper, a round-faced official with bright inlaid eyes and cracks in the wood.",
+      "credit": "Brad7753, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Kaaper_statue_Egyptian_Museum_(Cairo).png",
+      "standIn": false
+    },
+    "seneb-family": {
+      "file": "/images/artifacts/seneb-family.jpg",
+      "alt": "Painted limestone group of the dwarf official Seneb sitting cross-legged beside his wife, with their two small children standing below.",
+      "credit": "Djehouty, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:%C3%84gyptisches_Museum_Kairo_2019-11-09_Seneb_01.jpg",
+      "standIn": false
+    },
+    "djoser-statue": {
+      "file": "/images/artifacts/djoser-statue.jpg",
+      "alt": "Weathered painted limestone seated statue of King Djoser in a striped headcloth over a heavy wig, with his inlaid eyes missing.",
+      "credit": "Richard Mortel, CC BY 2.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Statue_of_Djoser_from_Step_Pyramid_Complex_at_Saqqara,_2630-2611_BCE;_Egyptian_Museum,_Cairo_(3).jpg",
+      "standIn": false
+    }
+  },
+  "textures": [
+    {
+      "file": "/images/textures/granite-cartouches.jpg",
+      "alt": "Close-up of two royal cartouches carved into speckled pink granite.",
+      "credit": "Amr F.Nagy, Public domain, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Grand_Egyptian_Museum_2025_(51246).jpg"
+    },
+    {
+      "file": "/images/textures/sandstone-hieroglyphs.jpg",
+      "alt": "Rows of deeply carved hieroglyphs on a weathered sandstone temple wall at Karnak.",
+      "credit": "Mmelouk, CC BY-SA 4.0, Wikimedia Commons",
+      "source": "https://commons.wikimedia.org/wiki/File:Karnak_temple_wall_hieroglyphic_script.jpg"
+    }
+  ]
+}
