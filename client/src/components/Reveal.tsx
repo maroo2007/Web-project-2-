@@ -25,10 +25,22 @@ export function RevealTitle({ children, as = 'h2', className }: { children: Reac
 }
 
 /** Soft lift for a block of content; used sparingly, once per section. */
-export function Rise({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
+export function Rise({
+  children,
+  delay = 0,
+  className,
+  as = 'div',
+}: {
+  children: ReactNode;
+  delay?: number;
+  className?: string;
+  /** 'li' when the block is an item of a list, so the list markup stays valid */
+  as?: 'div' | 'li';
+}) {
   const reduce = useReducedMotion();
+  const Tag = as === 'li' ? motion.li : motion.div;
   return (
-    <motion.div
+    <Tag
       className={className}
       initial={reduce ? false : { opacity: 0, y: 28 }}
       whileInView={{ opacity: 1, y: 0 }}
@@ -36,6 +48,6 @@ export function Rise({ children, delay = 0, className }: { children: ReactNode; 
       transition={{ duration: 0.7, delay, ease: [0.16, 1, 0.3, 1] }}
     >
       {children}
-    </motion.div>
+    </Tag>
   );
 }

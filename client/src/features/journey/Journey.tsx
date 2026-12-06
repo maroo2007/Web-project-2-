@@ -141,10 +141,12 @@ export function Journey() {
     if (reduce || !webgl) return;
     // create the canvas now too: compiling the scene's shaders mid-scroll is what caused the freeze
     const start = () =>
-      import('./TrailScene').then((m) => {
-        m.preloadScene();
-        setMounted(true);
-      });
+      import('./TrailScene')
+        .then((m) => {
+          m.preloadScene();
+          setMounted(true);
+        })
+        .catch(() => undefined); // offline or a stale deploy: the cards still work without the 3D objects
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     const id = w.requestIdleCallback ? w.requestIdleCallback(start) : window.setTimeout(start, 1500);
     return () => {

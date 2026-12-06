@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { museumSchema, slugify, type MuseumInput } from '@musequest/shared';
+import type { z } from 'zod';
 import { Plus, Upload } from 'lucide-react';
 import { api, ApiError, errorMessage } from '../../lib/api';
 import type { AdminMuseum, AdminUser, Page } from '../../lib/types';
@@ -26,7 +27,7 @@ function MuseumForm({ museum, onDone }: { museum?: AdminMuseum; onDone: () => vo
     setValue,
     setError,
     formState: { errors, isSubmitting, isValid, isDirty },
-  } = useForm<MuseumInput>({
+  } = useForm<z.input<typeof museumSchema>, unknown, MuseumInput>({
     resolver: zodResolver(museumSchema),
     mode: 'onChange',
     defaultValues: museum
@@ -175,7 +176,14 @@ export default function MuseumsAdmin() {
     queryFn: () => api<Page<AdminMuseum>>('/admin/museums', { query: { q: f.q, city: f.city, page, pageSize: 12 } }),
     placeholderData: keepPreviousData,
   });
-  const editing = list.data?.data.find((m) => m.id === f.edit);
+  const onPage = list.data?.data.find((m) => m.id === f.edit);
+  // an edit link can point at a museum that isn't on this page (a shared link, or after filtering)
+  const single = useQuery({
+    queryKey: ['admin', 'museum', f.edit],
+    queryFn: () => api<{ museum: AdminMuseum }>(`/admin/museums/${f.edit}`),
+    enabled: !!f.edit && !!list.data && !onPage,
+  });
+  const editing = onPage ?? single.data?.museum;
 
   return (
     <>
@@ -266,7 +274,9 @@ export default function MuseumsAdmin() {
         <MuseumForm onDone={() => setCreating(false)} />
       </Modal>
       <Modal open={!!f.edit} title={editing ? `Edit ${editing.name}` : 'Edit museum'} onClose={() => setF({ edit: '', page: f.page })} wide>
-        {editing ? (
+        {single.isError ? (
+          <ErrorState error={single.error} onRetry={() => single.refetch()} />
+        ) : editing ? (
           <>
             <MuseumForm museum={editing} onDone={() => undefined} />
             <CoverAndCurators museum={editing} />

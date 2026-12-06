@@ -82,8 +82,5 @@ export const CHART = {
   ink: '#4D4033',
   sand: '#EADCCD',
   grid: '#EFE5DB',
-  soft: '#6E5E4F',
-  ok: '#1E7A4A',
-  bad: '#B3261E',
   tick: { fill: '#6E5E4F', fontSize: 12 },
 };

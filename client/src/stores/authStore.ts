@@ -19,7 +19,6 @@ interface AuthState {
   accessToken: string | null;
   status: Status;
   setSession: (user: SessionUser, accessToken: string) => void;
-  setToken: (accessToken: string) => void;
   clear: () => void;
   markReady: () => void;
 }
@@ -29,7 +28,6 @@ export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   status: 'booting',
   setSession: (user, accessToken) => set({ user, accessToken, status: 'ready' }),
-  setToken: (accessToken) => set({ accessToken }),
   clear: () => set({ user: null, accessToken: null, status: 'ready' }),
   markReady: () => set({ status: 'ready' }),
 }));

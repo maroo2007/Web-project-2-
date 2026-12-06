@@ -127,8 +127,7 @@ export default function MuseumPage() {
                 ) : (
                   <ol className="trail-list">
                     {quests.data.data.map((t, i) => (
-                      <Rise key={t.id} delay={i * 0.05}>
-                        <li className="trail-item">
+                      <Rise key={t.id} delay={i * 0.05} as="li" className="trail-item">
                           <BadgeSeal name={t.badge.name} imageUrl={t.badge.imageUrl} size={76} dim={t.myStatus !== 'COMPLETED' && !!user} />
                           <div className="trail-item__body">
                             <h3>{t.title}</h3>
@@ -137,7 +136,7 @@ export default function MuseumPage() {
                               <Footprints aria-hidden="true" /> {t.stepCount} steps · badge “{t.badge.name}”
                             </p>
                             {t.myStatus === 'IN_PROGRESS' ? (
-                              <div className="meter" aria-label={`${t.mySolved ?? 0} of ${t.stepCount} solved`}>
+                              <div className="meter" role="img" aria-label={`${t.mySolved ?? 0} of ${t.stepCount} solved`}>
                                 <span style={{ transform: `scaleX(${(t.mySolved ?? 0) / t.stepCount})` }} />
                               </div>
                             ) : null}
@@ -145,7 +144,6 @@ export default function MuseumPage() {
                           <div className="trail-item__action">
                             <TrailAction quest={t} slug={slug} />
                           </div>
-                        </li>
                       </Rise>
                     ))}
                   </ol>

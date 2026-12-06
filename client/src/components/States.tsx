@@ -2,10 +2,6 @@ import type { ReactNode } from 'react';
 import { AlertTriangle, Compass, RotateCw } from 'lucide-react';
 import { errorMessage } from '../lib/api';
 
-export function Skeleton({ h = 16, w = '100%', night = false, className = '' }: { h?: number | string; w?: number | string; night?: boolean; className?: string }) {
-  return <div className={`skeleton ${night ? 'skeleton--night' : ''} ${className}`} style={{ height: h, width: w }} aria-hidden="true" />;
-}
-
 export function LoadingBlock({ lines = 4, label = 'Loading' }: { lines?: number; label?: string }) {
   return (
     <div role="status" aria-live="polite">

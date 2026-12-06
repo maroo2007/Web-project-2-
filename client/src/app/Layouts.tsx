@@ -151,7 +151,7 @@ export function StaffLayout() {
                 onChange={(e) => nav(`/staff/${e.target.value}${sub ? '/' + sub.split('/')[0] : ''}`)}
                 disabled={!q.data}
               >
-                {!current && <option value={museumId}>Loading museums…</option>}
+                {!current && <option value={museumId}>{q.isError ? 'Museums didn’t load. Refresh to try again' : 'Loading museums…'}</option>}
                 {q.data?.data.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.name}

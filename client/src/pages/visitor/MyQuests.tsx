@@ -31,7 +31,7 @@ export default function MyQuests() {
             <p>Your points, trails, badges and certificates.</p>
           </div>
           {/* the visitor pass: a ticket with your standing on it */}
-          <div className="pass" aria-label="Your standing">
+          <div className="pass" role="group" aria-label="Your standing">
             <div className="pass__main">
               <span className="pass__name">{user.displayName}</span>
               <dl className="pass__nums">

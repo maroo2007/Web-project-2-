@@ -82,6 +82,11 @@ button {
   cursor: pointer;
 }
 
+/* upload buttons are labels around a hidden file input: ring the label instead */
+label.btn:focus-within {
+  outline: none;
+  box-shadow: var(--focus);
+}
 :focus-visible {
   outline: none;
   box-shadow: var(--focus);

@@ -33,6 +33,8 @@ export async function signUp(input: RegisterInput) {
 export async function signOut() {
   try {
     await api('/auth/logout', { method: 'POST', noRefresh: true });
+  } catch {
+    // the server may be asleep or the session already gone: sign out locally anyway
   } finally {
     sessionHint.set(false);
     useAuthStore.getState().clear();

@@ -41,7 +41,8 @@ export function Leaderboard({ rows, loading, night, caption }: Props) {
             exit={{ opacity: 0 }}
             transition={{ layout: { duration: 0.55, ease: [0.16, 1, 0.3, 1] } }}
           >
-            <span className="board__rank" aria-label={`Rank ${r.rank}`}>
+            <span className="board__rank">
+              <span className="sr-only">Rank </span>
               {String(r.rank).padStart(2, '0')}
             </span>
             <span className="board__name">

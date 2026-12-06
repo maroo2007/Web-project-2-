@@ -146,6 +146,11 @@ function StepsEditor({ quest }: { quest: QuestDetail }) {
   const options = arts.data?.data ?? [];
   const errs = formState.errors.steps;
 
+  // the artifact selects are uncontrolled: render them only once their options exist,
+  // or each one would show "Choose an artifact…" over the step's saved artifact
+  if (arts.isError) return <ErrorState error={arts.error} onRetry={() => arts.refetch()} />;
+  if (!arts.data) return <LoadingBlock lines={4} />;
+
   return (
     <form onSubmit={save} noValidate>
       <p className="sr-only" aria-live="polite">
@@ -187,7 +192,13 @@ function StepsEditor({ quest }: { quest: QuestDetail }) {
                 <label className="sr-only" htmlFor={`art-${i}`}>
                   Artifact for step {i + 1}
                 </label>
-                <select id={`art-${i}`} className="select" aria-invalid={e?.artifactId ? true : undefined} {...register(`steps.${i}.artifactId`)}>
+                <select
+                  id={`art-${i}`}
+                  className="select"
+                  aria-invalid={e?.artifactId ? true : undefined}
+                  aria-describedby={e?.artifactId ? `art-${i}-err` : undefined}
+                  {...register(`steps.${i}.artifactId`)}
+                >
                   <option value="">Choose an artifact…</option>
                   {options.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -208,7 +219,11 @@ function StepsEditor({ quest }: { quest: QuestDetail }) {
                   </button>
                 </div>
               </div>
-              {e?.artifactId ? <p className="field__error">{e.artifactId.message}</p> : null}
+              {e?.artifactId ? (
+                <p className="field__error" id={`art-${i}-err`}>
+                  {e.artifactId.message}
+                </p>
+              ) : null}
               <div className="builder__fields">
                 <TextAreaField label="Riddle" required rows={3} hint="20 to 600 characters. The answer is the artifact’s name." registration={register(`steps.${i}.riddle`)} error={e?.riddle?.message} />
                 <div className="form-row">

@@ -49,7 +49,14 @@ function AccountMenu() {
   }, [open]);
 
   return (
-    <div className="account" ref={ref}>
+    <div
+      className="account"
+      ref={ref}
+      onBlur={(e) => {
+        // tabbing out of the menu closes it
+        if (open && !ref.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
       <button type="button" className="account__btn" aria-label={`Account menu for ${user.displayName}`} aria-expanded={open} aria-haspopup="true" onClick={() => setOpen((v) => !v)}>
         <UserRound aria-hidden="true" />
         <span className="account__name">{user.displayName}</span>
@@ -94,6 +101,7 @@ export function SiteHeader() {
   const [hidden, setHidden] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const burger = useRef<HTMLButtonElement>(null);
   const loc = useLocation();
 
   useEffect(() => setSheet(false), [loc.pathname, loc.hash]);
@@ -118,9 +126,28 @@ export function SiteHeader() {
   useEffect(() => {
     document.body.style.overflow = sheet ? 'hidden' : '';
     if (!sheet) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setSheet(false);
+    // keyboard: focus moves into the open sheet, Tab cycles between the burger and the
+    // sheet's links, and Escape closes it and returns focus to the burger
+    const items = () => [burger.current, ...document.querySelectorAll<HTMLElement>('#nav-sheet a, #nav-sheet button')].filter(Boolean) as HTMLElement[];
+    const t = window.setTimeout(() => items()[1]?.focus(), 60);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSheet(false);
+        burger.current?.focus();
+      }
+      if (e.key === 'Tab') {
+        const list = items();
+        const i = list.indexOf(document.activeElement as HTMLElement);
+        const next = e.shiftKey ? (i <= 0 ? list.length - 1 : i - 1) : i === list.length - 1 ? 0 : i + 1;
+        e.preventDefault();
+        list[next]?.focus();
+      }
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(t);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [sheet]);
 
   return (
@@ -156,7 +183,7 @@ export function SiteHeader() {
               <Ticket aria-hidden="true" /> Start a trail
             </Link>
           ) : null}
-          <button type="button" className="icon-btn site-header__burger" aria-expanded={sheet} aria-controls="nav-sheet" onClick={() => setSheet((v) => !v)}>
+          <button ref={burger} type="button" className="icon-btn site-header__burger" aria-expanded={sheet} aria-controls="nav-sheet" onClick={() => setSheet((v) => !v)}>
             {sheet ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
             <span className="sr-only">{sheet ? 'Close menu' : 'Open menu'}</span>
           </button>

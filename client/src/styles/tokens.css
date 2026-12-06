@@ -19,7 +19,7 @@
 
   /* signal */
   --sun: #ea7200;
-  --sun-deep: #b25500; /* orange text on light grounds (5.0:1) */
+  --sun-deep: #9e4b00; /* orange text on light grounds: 4.5:1 or more on every sand and wash */
   --sun-wash: #fdebd9;
   --on-sun: #2e251c;
 
@@ -33,6 +33,7 @@
 
   --line: #e8dcd0;
   --line-strong: #cdbba9;
+  --line-input: #8f7f6e; /* form field edges: 3:1 or more against white and sand */
   --line-night: #3a3029;
 
   /* type */

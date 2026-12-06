@@ -126,9 +126,13 @@ test('@responsive key pages have no WCAG AA violations and no console errors', a
     await page.waitForLoadState('networkidle');
     const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).exclude('canvas').analyze();
     expect(r.violations, `${path}: ${r.violations.map((v) => v.id).join(', ')}`).toEqual([]);
+    // nothing may push the page sideways at this viewport
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `${path} scrolls sideways by ${overflow}px`).toBeLessThanOrEqual(0);
   };
   await check('/');
   await check('/museums');
+  await check('/museums/grand-egyptian-museum');
   await signIn(page, VISITOR);
   await page.goto('/me');
   await page.getByRole('link', { name: /continue/i }).first().click();

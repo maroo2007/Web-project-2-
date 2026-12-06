@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import { useFieldArray, useForm } from 'react-hook-form';
@@ -266,7 +266,14 @@ function Answers({ a }: { a: ArtifactDetail }) {
                 <label className="sr-only" htmlFor={`ans-${i}`}>
                   Accepted answer {i + 1}
                 </label>
-                <input id={`ans-${i}`} className="input" dir="auto" aria-invalid={e ? true : undefined} {...register(`answers.${i}.text`)} />
+                <input
+                  id={`ans-${i}`}
+                  className="input"
+                  dir="auto"
+                  aria-invalid={e ? true : undefined}
+                  aria-describedby={e ? `ans-${i}-err` : undefined}
+                  {...register(`answers.${i}.text`)}
+                />
                 <label className="sr-only" htmlFor={`lang-${i}`}>
                   Language of answer {i + 1}
                 </label>
@@ -277,7 +284,11 @@ function Answers({ a }: { a: ArtifactDetail }) {
                 <button type="button" className="icon-btn" aria-label={`Remove answer ${i + 1}`} onClick={() => remove(i)} disabled={fields.length === 1}>
                   <X aria-hidden="true" />
                 </button>
-                {e ? <p className="field__error">{e}</p> : null}
+                {e ? (
+                  <p className="field__error" id={`ans-${i}-err`}>
+                    {e}
+                  </p>
+                ) : null}
               </li>
             );
           })}
@@ -359,22 +370,40 @@ function Editor({ id, museumId, onClose }: { id: string; museumId: string; onClo
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (!q.data) return <LoadingBlock lines={6} />;
   const a = q.data.artifact;
+  const tabs = [
+    ['details', 'Details'],
+    ['photos', `Photos (${a.photos.length})`],
+    ['answers', `Accepted answers (${a.answers.length})`],
+  ] as const;
+  // arrow keys, Home and End move between tabs (WAI-ARIA tabs pattern)
+  const onTabKey = (e: KeyboardEvent) => {
+    const i = tabs.findIndex(([k]) => k === tab);
+    const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    const k = tabs[(next + tabs.length) % tabs.length][0];
+    setTab(k);
+    document.getElementById(`tab-${k}`)?.focus();
+  };
   return (
     <div className="editor">
-      <div className="tabs" role="tablist" aria-label="Artifact sections">
-        {(
-          [
-            ['details', 'Details'],
-            ['photos', `Photos (${a.photos.length})`],
-            ['answers', `Accepted answers (${a.answers.length})`],
-          ] as const
-        ).map(([k, label]) => (
-          <button key={k} type="button" role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}>
+      <div className="tabs" role="tablist" aria-label="Artifact sections" onKeyDown={onTabKey}>
+        {tabs.map(([k, label]) => (
+          <button
+            key={k}
+            type="button"
+            role="tab"
+            id={`tab-${k}`}
+            aria-selected={tab === k}
+            aria-controls={tab === k ? 'artifact-panel' : undefined}
+            tabIndex={tab === k ? 0 : -1}
+            onClick={() => setTab(k)}
+          >
             {label}
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="editor__panel">
+      <div role="tabpanel" id="artifact-panel" aria-labelledby={`tab-${tab}`} className="editor__panel">
         {tab === 'details' ? <ArtifactForm initial={a} museumId={museumId} onSaved={() => undefined} /> : tab === 'photos' ? <Photos a={a} /> : <Answers a={a} />}
       </div>
       <div className="editor__danger">

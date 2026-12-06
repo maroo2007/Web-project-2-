@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end tests run against a running stack: local dev servers by default,
- * or the deployed site when E2E_BASE_URL is set (the deploy workflow does that).
+ * or the deployed site when E2E_BASE_URL is set, e.g. E2E_BASE_URL=https://<site> npm run e2e.
  */
 export default defineConfig({
   testDir: './e2e',

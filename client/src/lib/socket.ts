@@ -27,6 +27,12 @@ function connect(): Socket {
     reconnectionDelayMax: 15000,
   });
   socket.on('connect', () => joinAll(socket!));
+  // The server closes a signed-in socket when its token runs out or the user's role or
+  // museums change. Refreshing gives a new token, and the auth store listener below
+  // reconnects with it (or as a guest if the session has ended).
+  socket.on('disconnect', async (reason) => {
+    if (reason === 'io server disconnect' && tokenUsed) await refreshSession();
+  });
   socket.on('connect_error', async (err) => {
     // Expired access token: refresh, then reconnect with the new one.
     if (/expired|jwt|unauthor/i.test(err.message)) {

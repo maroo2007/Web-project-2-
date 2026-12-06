@@ -18,6 +18,10 @@ export function Modal({ open, title, onClose, children, wide }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
   const reduce = useReducedMotion();
+  // Callers pass a new onClose on every render; reading it from a ref keeps the effect
+  // (and the focus it sets) from rerunning whenever the page behind the dialog refetches.
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -29,7 +33,7 @@ export function Modal({ open, title, onClose, children, wide }: Props) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        onClose();
+        close.current();
       }
       if (e.key === 'Tab' && box.current) {
         const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
@@ -54,7 +58,7 @@ export function Modal({ open, title, onClose, children, wide }: Props) {
       document.body.style.overflow = prevOverflow;
       (opener.current as HTMLElement | null)?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   return createPortal(
     <AnimatePresence>
