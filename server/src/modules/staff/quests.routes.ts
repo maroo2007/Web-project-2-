@@ -8,7 +8,7 @@ import { badRequest, conflict, notFound, type ErrorDetail } from '../../lib/erro
 import { logger } from '../../lib/logger';
 import { pageArgs, pageMeta, pageQuery, sortParam } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
-import { cleanOptional, cleanText } from '../../lib/sanitize';
+import { cleanOptional, cleanRequired } from '../../lib/sanitize';
 import { museumFromParam, museumFromQuest, requireMuseumAccess } from '../../middleware/auth';
 import { imageUpload } from '../../middleware/upload';
 import { param, parse } from '../../middleware/validate';
@@ -98,10 +98,10 @@ staffQuestsRouter.post('/museums/:museumId/quests', byMuseum, async (req, res) =
   const quest = await prisma.quest.create({
     data: {
       museumId: req.museumId!,
-      title: cleanText(input.title),
-      description: cleanText(input.description),
+      title: cleanRequired(input.title, 'title', 3),
+      description: cleanRequired(input.description, 'description', 10),
       status: 'DRAFT',
-      badge: { create: { name: cleanText(input.badgeName) } },
+      badge: { create: { name: cleanRequired(input.badgeName, 'badgeName', 2) } },
     },
     select: { id: true },
   });
@@ -119,12 +119,12 @@ staffQuestsRouter.patch('/quests/:questId', byQuest, async (req, res) => {
     await tx.quest.update({
       where: { id },
       data: {
-        ...(input.title !== undefined ? { title: cleanText(input.title) } : {}),
-        ...(input.description !== undefined ? { description: cleanText(input.description) } : {}),
+        ...(input.title !== undefined ? { title: cleanRequired(input.title, 'title', 3) } : {}),
+        ...(input.description !== undefined ? { description: cleanRequired(input.description, 'description', 10) } : {}),
       },
     });
     if (input.badgeName !== undefined) {
-      const name = cleanText(input.badgeName);
+      const name = cleanRequired(input.badgeName, 'badgeName', 2);
       await tx.badge.upsert({ where: { questId: id }, create: { questId: id, name }, update: { name } });
     }
   });
@@ -201,8 +201,8 @@ staffQuestsRouter.put('/quests/:questId/steps', byQuest, async (req, res) => {
       for (const [i, s] of steps.entries()) {
         const data = {
           position: i + 1,
-          riddle: cleanText(s.riddle),
-          hint: cleanText(s.hint),
+          riddle: cleanRequired(s.riddle, 'riddle', 20),
+          hint: cleanRequired(s.hint, 'hint', 5),
           nextClue: cleanOptional(s.nextClue) ?? null,
         };
         const existing = existingByArtifact.get(s.artifactId);

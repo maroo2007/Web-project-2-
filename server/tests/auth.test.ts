@@ -58,6 +58,16 @@ describe('auth', () => {
   });
 
   // Test 3
+  it('register rejects a display name that is only markup (XSS) instead of storing it', async () => {
+    const email = `xss-${uid()}@test.musequest.app`;
+    const res = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ displayName: '<script>alert(1)</script>', email, password: 'Passw0rd-123' });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].path).toBe('displayName');
+    expect(await prisma.user.findUnique({ where: { email } })).toBeNull();
+  });
+
   it('register with an existing email returns 409', async () => {
     const user = await createUser('VISITOR');
     const res = await request(app)

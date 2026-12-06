@@ -9,12 +9,13 @@ import { AppError, badRequest, conflict, notFound } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { pageArgs, pageMeta, pageQuery, sortParam } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
-import { cleanText } from '../../lib/sanitize';
+import { cleanRequired } from '../../lib/sanitize';
 import { authenticate, requireRole } from '../../middleware/auth';
 import { imageUpload } from '../../middleware/upload';
 import { param, parse } from '../../middleware/validate';
 import { QUEUE_NAMES } from '../../jobs/boss';
 import { hashPassword, revokeAllForUser } from '../auth/auth.service';
+import { disconnectUsers } from '../../realtime';
 import { museumSelect, toMuseumDto } from '../museums/museum.dto';
 import { getUserDto, toUserDto, userSelect } from '../users/userDto';
 
@@ -174,7 +175,7 @@ adminRouter.post('/users', async (req, res) => {
   }
   const user = await prisma.user.create({
     data: {
-      displayName: cleanText(input.displayName) || input.displayName,
+      displayName: cleanRequired(input.displayName, 'displayName', 2),
       email: input.email,
       passwordHash: await hashPassword(input.password),
       role: input.role,
@@ -199,8 +200,9 @@ adminRouter.patch('/users/:userId/role', async (req, res) => {
     await tx.user.update({ where: { id: userId }, data: { role } });
     if (role !== 'CURATOR') await tx.museumCurator.deleteMany({ where: { userId } });
   });
-  // The new role applies at the next sign-in.
+  // Sign the user out everywhere: their next request and their open sockets see the new role.
   await revokeAllForUser(userId);
+  disconnectUsers([userId]);
   res.json({ user: await getUserDto(userId) });
 });
 
@@ -211,7 +213,10 @@ adminRouter.patch('/users/:userId/status', async (req, res) => {
   const target = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
   if (!target) throw notFound('User not found', 'USER_NOT_FOUND');
   await prisma.user.update({ where: { id: userId }, data: { isActive } });
-  if (!isActive) await revokeAllForUser(userId);
+  if (!isActive) {
+    await revokeAllForUser(userId);
+    disconnectUsers([userId]);
+  }
   res.json({ user: await getUserDto(userId) });
 });
 
@@ -273,10 +278,10 @@ adminRouter.post('/museums', async (req, res) => {
   try {
     const m = await prisma.museum.create({
       data: {
-        name: cleanText(input.name),
+        name: cleanRequired(input.name, 'name', 2),
         slug: input.slug,
-        city: cleanText(input.city),
-        description: cleanText(input.description),
+        city: cleanRequired(input.city, 'city', 2),
+        description: cleanRequired(input.description, 'description', 20),
         isActive: input.isActive,
       },
       select: { id: true },
@@ -288,6 +293,10 @@ adminRouter.post('/museums', async (req, res) => {
   }
 });
 
+adminRouter.get('/museums/:museumId', async (req, res) => {
+  res.json({ museum: await adminMuseum(param(req, 'museumId')) });
+});
+
 adminRouter.patch('/museums/:museumId', async (req, res) => {
   const input = parse(museumSchema.partial(), req.body);
   const id = param(req, 'museumId');
@@ -296,10 +305,10 @@ adminRouter.patch('/museums/:museumId', async (req, res) => {
     await prisma.museum.update({
       where: { id },
       data: {
-        ...(input.name !== undefined ? { name: cleanText(input.name) } : {}),
+        ...(input.name !== undefined ? { name: cleanRequired(input.name, 'name', 2) } : {}),
         ...(input.slug !== undefined ? { slug: input.slug } : {}),
-        ...(input.city !== undefined ? { city: cleanText(input.city) } : {}),
-        ...(input.description !== undefined ? { description: cleanText(input.description) } : {}),
+        ...(input.city !== undefined ? { city: cleanRequired(input.city, 'city', 2) } : {}),
+        ...(input.description !== undefined ? { description: cleanRequired(input.description, 'description', 20) } : {}),
         ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
       },
     });
@@ -340,6 +349,10 @@ adminRouter.put('/museums/:museumId/curators', async (req, res) => {
       bad.map((u) => ({ path: 'userIds', message: `${u} is not a curator` })),
     );
   }
+  const removed = await prisma.museumCurator.findMany({
+    where: { museumId: id, userId: { notIn: ids } },
+    select: { userId: true },
+  });
   await prisma.$transaction([
     prisma.museumCurator.deleteMany({ where: { museumId: id, userId: { notIn: ids } } }),
     prisma.museumCurator.createMany({
@@ -347,5 +360,6 @@ adminRouter.put('/museums/:museumId/curators', async (req, res) => {
       skipDuplicates: true,
     }),
   ]);
+  disconnectUsers(removed.map((r) => r.userId));
   res.json({ museum: await adminMuseum(id) });
 });

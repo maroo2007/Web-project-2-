@@ -1345,6 +1345,14 @@ paths:
         '201': { $ref: '#/components/responses/AdminMuseumResponse' }
         '409': { description: SLUG_TAKEN }
   /api/v1/admin/museums/{museumId}:
+    get:
+      tags: [Admin]
+      summary: One museum with its curators (used when an edit link points past the current page)
+      security: [{ bearer: [] }]
+      parameters: [{ $ref: '#/components/parameters/museumId' }]
+      responses:
+        '200': { $ref: '#/components/responses/AdminMuseumResponse' }
+        '404': { $ref: '#/components/responses/NotFound' }
     patch:
       tags: [Admin]
       summary: Update a museum (any subset, including isActive)

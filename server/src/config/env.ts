@@ -43,13 +43,20 @@ const schema = z
     const cloud = [v.CLOUDINARY_CLOUD_NAME, v.CLOUDINARY_API_KEY, v.CLOUDINARY_API_SECRET];
     if (v.NODE_ENV === 'production' && cloud.some((x) => !x)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['CLOUDINARY_CLOUD_NAME'],
         message: 'CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET are required in production',
       });
     }
+    if (v.NODE_ENV === 'production' && /change-me|example|secret{2,}/i.test(v.JWT_ACCESS_SECRET)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['JWT_ACCESS_SECRET'],
+        message: 'JWT_ACCESS_SECRET still holds the placeholder from .env.example; generate a random one',
+      });
+    }
     if (v.CORS_ORIGINS.includes('*')) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['CORS_ORIGINS'], message: 'Wildcard origins are not allowed' });
+      ctx.addIssue({ code: 'custom', path: ['CORS_ORIGINS'], message: 'Wildcard origins are not allowed' });
     }
   });
 

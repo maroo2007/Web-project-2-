@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import type { Server as HttpServer } from 'node:http';
+import jwt from 'jsonwebtoken';
 import { Server, type Socket } from 'socket.io';
 import { env } from '../config/env';
 import { logger } from '../lib/logger';
-import { prisma } from '../lib/prisma';
 import { canAccessMuseum, userFromAccessToken } from '../middleware/auth';
 import { getLeaderboard } from '../modules/leaderboard/leaderboard.service';
 import type { AuthUser } from '../types/express';
@@ -75,6 +75,7 @@ export function initRealtime(server: HttpServer): Server {
         const user = await userFromAccessToken(token);
         if (!user || !user.isActive) return next(new Error('UNAUTHORIZED'));
         socket.data.user = { id: user.id, role: user.role, displayName: user.displayName, email: user.email };
+        socket.data.expiresAt = ((jwt.decode(token) as jwt.JwtPayload | null)?.exp ?? 0) * 1000;
       }
       next();
     } catch (err) {
@@ -86,9 +87,27 @@ export function initRealtime(server: HttpServer): Server {
     const user = socket.data.user as AuthUser | undefined;
     if (user) void socket.join(`user:${user.id}`);
 
+    // The socket's identity is the token it connected with, so it ends when the token does.
+    // The client then refreshes and reconnects, and its rooms are checked again.
+    const expiresAt = socket.data.expiresAt as number | undefined;
+    const expiry = user && expiresAt ? setTimeout(() => socket.disconnect(true), Math.max(0, expiresAt - Date.now())) : null;
+    socket.on('disconnect', () => {
+      if (expiry) clearTimeout(expiry);
+    });
+
+    // A small per-socket budget for room changes: 30 requests a minute.
+    let budget = 30;
+    const refill = setInterval(() => (budget = 30), 60_000);
+    socket.on('disconnect', () => clearInterval(refill));
+    const spend = () => budget-- > 0;
+
     socket.on('rooms:join', async (rooms: unknown, ack?: Ack) => {
       const joined: string[] = [];
       const denied: string[] = [];
+      if (!spend()) {
+        if (typeof ack === 'function') ack({ joined, denied: toRoomList(rooms) });
+        return;
+      }
       for (const room of toRoomList(rooms)) {
         try {
           if (await canJoinRoom(user, room)) {
@@ -105,6 +124,7 @@ export function initRealtime(server: HttpServer): Server {
     });
 
     socket.on('rooms:leave', async (rooms: unknown, ack?: (r: { left: string[] }) => void) => {
+      if (!spend()) return;
       const left = toRoomList(rooms);
       for (const room of left) await socket.leave(room);
       if (typeof ack === 'function') ack({ left });
@@ -113,6 +133,16 @@ export function initRealtime(server: HttpServer): Server {
 
   logger.info('Socket.IO ready on /socket.io');
   return io;
+}
+
+/**
+ * Drops every open socket of these users. Used when an admin changes someone's role,
+ * status or museums: the client reconnects with a fresh token and its rooms are
+ * authorised again, so a removed curator stops receiving that museum's feed at once.
+ */
+export function disconnectUsers(userIds: string[]) {
+  if (!io) return;
+  for (const id of userIds) io.in(`user:${id}`).disconnectSockets(true);
 }
 
 export function closeRealtime() {
@@ -156,9 +186,4 @@ export function emitReportEvent(
 export function emitJobUpdate(payload: { id: string; queue: string; state: string }) {
   if (!io) return;
   io.to('admin').emit('job:update', payload);
-}
-
-/** Loads a museum's staff room members' view of an event (used by the job worker). */
-export async function museumName(museumId: string): Promise<string> {
-  return (await prisma.museum.findUnique({ where: { id: museumId }, select: { name: true } }))?.name ?? 'your museum';
 }

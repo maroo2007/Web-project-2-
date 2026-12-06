@@ -4,7 +4,7 @@ import type { Role } from '@prisma/client';
 import { AppError, conflict, forbidden, unauthorized } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { prisma } from '../../lib/prisma';
-import { cleanText } from '../../lib/sanitize';
+import { cleanRequired } from '../../lib/sanitize';
 import {
   REFRESH_TTL_MS,
   hashRefreshToken,
@@ -53,7 +53,7 @@ export async function register(input: { displayName: string; email: string; pass
   if (existing) throw conflict('An account with this email already exists', 'EMAIL_TAKEN');
   const user = await prisma.user.create({
     data: {
-      displayName: cleanText(input.displayName) || input.displayName,
+      displayName: cleanRequired(input.displayName, 'displayName', 2),
       email: input.email,
       passwordHash: await hashPassword(input.password),
       role: 'VISITOR', // sign-up always creates a visitor (master doc 3)

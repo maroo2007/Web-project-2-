@@ -272,6 +272,7 @@ model ActivityEvent {
 
   @@index([museumId, createdAt])
   @@index([stepId, type])
+  @@index([userId, createdAt])
   @@map("activity_events")
 }
 
@@ -295,6 +296,7 @@ model UserBadge {
   badge     Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
 
   @@id([userId, badgeId])
+  @@index([badgeId])
   @@map("user_badges")
 }
 
@@ -308,6 +310,7 @@ model Certificate {
   quest    Quest    @relation(fields: [questId], references: [id], onDelete: Restrict)
 
   @@unique([userId, questId])
+  @@index([questId])
   @@map("certificates")
 }
 
@@ -329,5 +332,6 @@ model Report {
 
   @@index([museumId, createdAt])
   @@index([museumId, type])
+  @@index([requestedBy])
   @@map("reports")
 }

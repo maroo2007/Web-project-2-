@@ -93,23 +93,35 @@ export async function runReport(reportId: string): Promise<Overview | null> {
 
 /**
  * Daily job (cron 07:00 Africa/Cairo): yesterday's report for every active museum.
- * Idempotent: a museum that already has that day's DAILY report is skipped.
+ * Idempotent: a museum whose report for that day is already done is skipped. One museum
+ * failing doesn't stop the others; the job then fails so pg-boss retries it, and the retry
+ * runs the failed museums' reports again.
  */
 export async function runDailyReports(day: string = addDays(cairoDate(), -1)) {
   const museums = await prisma.museum.findMany({ where: { isActive: true }, select: { id: true } });
   let created = 0;
+  const failed: string[] = [];
   for (const m of museums) {
-    const exists = await prisma.report.findFirst({
+    const existing = await prisma.report.findFirst({
       where: { museumId: m.id, type: 'DAILY', rangeFrom: dateOnly(day) },
-      select: { id: true },
+      select: { id: true, status: true },
     });
-    if (exists) continue;
-    const r = await prisma.report.create({
-      data: { museumId: m.id, type: 'DAILY', rangeFrom: dateOnly(day), rangeTo: dateOnly(day), status: 'QUEUED' },
-      select: { id: true },
-    });
-    await runReport(r.id);
-    created++;
+    if (existing && existing.status !== 'FAILED') continue;
+    const id =
+      existing?.id ??
+      (
+        await prisma.report.create({
+          data: { museumId: m.id, type: 'DAILY', rangeFrom: dateOnly(day), rangeTo: dateOnly(day), status: 'QUEUED' },
+          select: { id: true },
+        })
+      ).id;
+    try {
+      await runReport(id);
+      created++;
+    } catch {
+      failed.push(m.id);
+    }
   }
+  if (failed.length) throw new Error(`Daily reports failed for ${failed.length} museum(s): ${failed.join(', ')}`);
   return { day, created };
 }

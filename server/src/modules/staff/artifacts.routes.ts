@@ -14,7 +14,7 @@ import { badRequest, conflict, notFound } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { pageArgs, pageMeta, pageQuery, sortParam } from '../../lib/pagination';
 import { prisma } from '../../lib/prisma';
-import { cleanOptional, cleanText } from '../../lib/sanitize';
+import { cleanOptional, cleanRequired, cleanText } from '../../lib/sanitize';
 import { museumFromArtifact, museumFromParam, requireMuseumAccess } from '../../middleware/auth';
 import { imageUpload } from '../../middleware/upload';
 import { param, parse } from '../../middleware/validate';
@@ -58,8 +58,8 @@ async function artifactDetail(id: string) {
 
 function cleanArtifact(input: Partial<z.infer<typeof artifactSchema>>) {
   return {
-    ...(input.name !== undefined ? { name: cleanText(input.name) } : {}),
-    ...(input.zone !== undefined ? { zone: cleanText(input.zone) } : {}),
+    ...(input.name !== undefined ? { name: cleanRequired(input.name, 'name', 2) } : {}),
+    ...(input.zone !== undefined ? { zone: cleanRequired(input.zone, 'zone', 2) } : {}),
     ...('description' in input ? { description: cleanOptional(input.description) ?? null } : {}),
     ...('facts' in input ? { facts: cleanOptional(input.facts) ?? null } : {}),
     ...('period' in input ? { period: cleanOptional(input.period) ?? null } : {}),
