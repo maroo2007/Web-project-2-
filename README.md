@@ -102,7 +102,7 @@ The site runs at http://localhost:5173 and the API at http://localhost:4000. The
 
 | Suite | Command | Count |
 |---|---|---|
-| Backend integration and unit (Jest + Supertest) | `npm test --workspace server` | 34 passing |
+| Backend integration and unit (Jest + Supertest) | `npm test --workspace server` | 37 passing |
 | Frontend components and flows (Jest + React Testing Library) | `npm test --workspace client` | 14 passing |
 | End to end (Playwright + axe) | `npm run e2e --workspace client` | 5 tests, 7 runs passing |
 

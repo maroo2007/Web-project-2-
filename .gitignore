@@ -14,5 +14,6 @@ example/
 .impeccable/config.local.json
 server/uploads/
 server/.pgdata/
+.claude/
 playwright-report/
 test-results/
