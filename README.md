@@ -50,6 +50,7 @@ flowchart LR
 - The database has 17 tables with 4 many-to-many relationships. The ERD, columns, indexes and delete rules are in [`docs/ERD.md`](docs/ERD.md); the Prisma schema and migration are in `server/prisma/`.
 - The API contract is [`docs/openapi.yaml`](docs/openapi.yaml) (OpenAPI 3.1), served by Swagger UI at `/api/docs`.
 - The requirements are in [`docs/SRS.md`](docs/SRS.md) and the low-fidelity wireframes for all 17 pages in [`docs/wireframes.md`](docs/wireframes.md).
+- The final technical report is [`docs/MuseQuest-Technical-Report.pdf`](docs/MuseQuest-Technical-Report.pdf); rebuild it with `npm run report` after changing `docs/report/report.html`.
 
 ### The three advanced workflows
 
