@@ -80,7 +80,8 @@ function Extra({ kind }: { kind: Scene['extra'] }) {
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 const CARD = {
   enter: (dir: number) => ({ opacity: 0, y: dir * 44, scale: 0.97 }),
-  center: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.75, delay: 0.12, ease: EASE_OUT } },
+  // arrives with the impact in the scene (the hit lands about 0.4 s after the scene changes)
+  center: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.7, delay: 0.38, ease: EASE_OUT } },
   exit: (dir: number) => ({ opacity: 0, y: dir * -36, scale: 0.97, transition: { duration: 0.4, ease: [0.4, 0, 1, 1] } }),
 };
 

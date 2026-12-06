@@ -16,13 +16,38 @@ const GOLD = '#d9a748';
 const COUNT = 4;
 
 /**
- * How present object `i` is at scroll position `x` (0..COUNT-1). Each object holds fully
- * for a stretch around its own scene, then fades across a wide band, so at the halfway
- * point between two scenes both are on screen and cross-dissolve.
+ * The hand-off between scenes is a short, timed collision rather than a scrub:
+ * when the scroll crosses into a new scene, the new object slides in, strikes the one
+ * on stage and knocks it away, then settles with a small bounce.
  */
-function presence(x: number, i: number) {
-  const t = THREE.MathUtils.clamp((Math.abs(x - i) - 0.2) / 0.62, 0, 1);
-  return 1 - t * t * (3 - 2 * t);
+interface Show {
+  from: number; // the object being knocked away (-1 for none)
+  to: number; // the object on stage
+  t0: number; // when the hand-off started (clock seconds)
+  dir: 1 | -1; // 1 scrolling down: newcomer enters from the right; -1 from the left
+}
+
+const T_HIT = 0.42; // seconds until contact
+const T_SETTLE = 0.75; // seconds from contact to rest
+const T_FLY = 0.95; // seconds the knocked object stays visible
+
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+const easeIn = (u: number) => u * u * u;
+// overshoots slightly, then comes back: the newcomer's bump settling
+const easeOutBack = (u: number) => {
+  const c = 1.9;
+  return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2);
+};
+
+/** Watches the scroll and starts a hand-off whenever the scene changes. */
+function Director({ progress, show }: { progress: MotionValue<number>; show: React.MutableRefObject<Show> }) {
+  useFrame(({ clock }) => {
+    const target = Math.round(THREE.MathUtils.clamp(progress.get(), 0, 1) * (COUNT - 1));
+    const cur = show.current;
+    if (target === cur.to) return;
+    show.current = { from: cur.to, to: target, t0: clock.elapsedTime, dir: target > cur.to ? 1 : -1 };
+  });
+  return null;
 }
 
 /** Sets every material under `root` to `alpha` of its own opacity (marked transparent once). */
@@ -62,57 +87,88 @@ function useSoftShadow() {
   }, []);
 }
 
-/**
- * One slot on the turntable. The object holds still on its scene, turning slowly.
- * Arriving, it rises from below and to the side, grows, and swings round to face the
- * visitor; leaving, it lifts away, keeps turning and dissolves while the next one comes in.
- */
-function Slot({ index, progress, children, turn = 0.35 }: { index: number; progress: MotionValue<number>; children: ReactNode; turn?: number }) {
+/** One object on the stage. It turns slowly while it holds; its moves come from the hand-off. */
+function Slot({ index, show, children, turn = 0.35 }: { index: number; show: React.MutableRefObject<Show>; children: ReactNode; turn?: number }) {
   const g = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
-  const smooth = useRef(0);
   const yaw = useRef(0);
   const shadowTex = useSoftShadow();
   const { size } = useThree();
-  useFrame((_, dt) => {
+  useFrame(({ clock }, dt) => {
     if (!g.current || !spin.current) return;
-    const step = Math.min(dt, 0.05);
-    // soft follow of the scroll, so a flick of the wheel becomes a glide
-    smooth.current = THREE.MathUtils.damp(smooth.current, progress.get() * (COUNT - 1), 4.2, step);
-    const x = smooth.current;
-    const v = presence(x, index);
-    const d = x - index; // negative: still to come, positive: already passed
-    g.current.visible = v > 0.003;
-    yaw.current += step * turn;
+    const { from, to, t0, dir } = show.current;
+    const t = clock.elapsedTime - t0;
+    const onStage = index === to;
+    const knocked = index === from && t < T_FLY;
+    g.current.visible = onStage || knocked;
+    yaw.current += Math.min(dt, 0.05) * turn;
     if (!g.current.visible) return;
+
     const wide = size.width / size.height >= 1;
-    const out = 1 - v; // 0 while settled, 1 when gone
-    const ease = out * out;
-    // wide screens: the caption sits on the left, so the object stands right of centre
+    const k = wide ? 1 : 0.62; // phones: smaller objects, centred above the caption
     const baseX = wide ? 2.3 : 0;
     const baseY = wide ? 0 : 1.5;
-    const k = wide ? 1 : 0.62;
-    if (d > 0) {
-      // leaving: lifts straight away, drifts left and shrinks, so it clears the next object
-      g.current.position.set(baseX - out * 0.9 * k, baseY + out * 3 * k, 0);
-      g.current.scale.setScalar(k * (1 - 0.4 * out));
-    } else {
-      // arriving: rises from below and the right and grows, settling softly
-      g.current.position.set(baseX + ease * 1.6 * k, baseY - ease * 2.6 * k, 0);
-      g.current.scale.setScalar(k * (0.7 + 0.3 * v));
+    const halfW = (wide ? 5.4 : 1.7) + 2; // just past the edge of the frame
+    const contact = 2 * k; // centre distance at which the two touch
+    let x = baseX;
+    let y = baseY;
+    let sx = 1;
+    let sy = 1;
+    let tilt = 0;
+    let alpha = 1;
+    let extraYaw = 0;
+
+    if (onStage && from >= 0 && t < T_HIT + T_SETTLE) {
+      if (t < T_HIT) {
+        // sliding in, picking up speed, leaning into the hit
+        const u = easeIn(t / T_HIT);
+        x = baseX + dir * (halfW + contact - (halfW) * u);
+        tilt = -dir * 0.12 * u;
+      } else {
+        // the hit: a quick squash, then carried on to rest with a small overshoot
+        const u = (t - T_HIT) / T_SETTLE;
+        x = baseX + dir * contact * (1 - easeOutBack(u));
+        const squash = Math.exp(-Math.pow((t - T_HIT) / 0.09, 2));
+        sx = 1 - 0.1 * squash;
+        sy = 1 + 0.07 * squash;
+        tilt = -dir * 0.12 * (1 - clamp01(u * 2.5));
+      }
+      extraYaw = -dir * 0.6 * (1 - clamp01(t / (T_HIT + T_SETTLE)));
+    } else if (knocked) {
+      if (t < T_HIT) {
+        // waiting on stage, unaware
+      } else {
+        // struck: thrown away, tumbling up and out while it fades
+        const s2 = t - T_HIT;
+        x = baseX - dir * k * 7 * (1 - Math.exp(-3.2 * s2));
+        y = baseY + k * (2.6 * s2 - 2.2 * s2 * s2);
+        tilt = dir * 2.4 * s2;
+        extraYaw = dir * 3 * s2;
+        const squash = Math.exp(-Math.pow(s2 / 0.09, 2));
+        sx = 1 - 0.12 * squash;
+        sy = 1 + 0.06 * squash;
+        alpha = 1 - clamp01((s2 - 0.18) / (T_FLY - T_HIT - 0.18));
+      }
     }
-    // the turntable turn, plus a swing that settles to face the visitor as it arrives
-    spin.current.rotation.set(Math.sign(d) * ease * 0.18, yaw.current - Math.sign(d) * ease * 1.8, 0);
-    fade(spin.current, v);
-    if (shadow.current) (shadow.current.material as THREE.MeshBasicMaterial).opacity = v * v;
+
+    g.current.position.set(x, y, 0);
+    g.current.scale.set(k * sx, k * sy, k * sx);
+    g.current.rotation.set(0, 0, tilt);
+    spin.current.rotation.set(0, yaw.current + extraYaw, 0);
+    fade(spin.current, alpha);
+    if (shadow.current) {
+      // the shadow stays on the ground: it thins as the object leaves the floor
+      const lift = Math.max(0, y - baseY);
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = alpha * Math.max(0, 1 - lift / (1.5 * k));
+    }
   });
   return (
     <group ref={g} visible={false}>
       <group ref={spin}>{children}</group>
       <mesh ref={shadow} rotation-x={-Math.PI / 2} position={[0, -1.62, 0]}>
         <planeGeometry args={[3.6, 3.6]} />
-        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0} />
+        <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={1} />
       </mesh>
     </group>
   );
@@ -242,6 +298,7 @@ export function preloadScene() {
 }
 
 function TrailScene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
+  const show = useRef<Show>({ from: -1, to: 0, t0: -10, dir: 1 });
   return (
     <Canvas
       dpr={[1, 1.5]}
@@ -255,22 +312,23 @@ function TrailScene({ progress, active }: { progress: MotionValue<number>; activ
       <directionalLight position={[4, 6, 5]} intensity={2.2} color="#ffe2bd" />
       <directionalLight position={[-5, 3, -4]} intensity={0.9} color="#cfe0ff" />
       <Studio />
-      <Slot index={0} progress={progress} turn={0.3}>
+      <Director progress={progress} show={show} />
+      <Slot index={0} show={show} turn={0.3}>
         <EntrancePyramid />
       </Slot>
       <Suspense fallback={null}>
-        <Slot index={1} progress={progress} turn={0.3}>
+        <Slot index={1} show={show} turn={0.3}>
           <HangingObelisk />
         </Slot>
         <Preload all />
       </Suspense>
       <Suspense fallback={null}>
-        <Slot index={2} progress={progress} turn={0.32}>
+        <Slot index={2} show={show} turn={0.32}>
           <Statue />
         </Slot>
         <Preload all />
       </Suspense>
-      <Slot index={3} progress={progress} turn={0.55}>
+      <Slot index={3} show={show} turn={0.55}>
         <Seal />
       </Slot>
       <Preload all />
