@@ -3,7 +3,7 @@ module.exports = {
   testEnvironment: 'jsdom',
   roots: ['<rootDir>/src'],
   // React Router 7 needs TextEncoder, which jsdom doesn't provide
-  setupFiles: ['<rootDir>/src/test/polyfills.ts'],
+  setupFiles: ['<rootDir>/jest.polyfills.cjs'],
   setupFilesAfterEnv: ['<rootDir>/src/test/setup.ts'],
   transform: {
     '^.+\\.(t|j)sx?$': [
