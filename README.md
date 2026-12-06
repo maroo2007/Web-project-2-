@@ -136,8 +136,7 @@ Install the Playwright browser once with `npx playwright install chromium`.
 ## Credits
 
 - **Photographs:** Wikimedia Commons, each under its own free licence. Author, licence and source for every file are in [`client/public/images/CREDITS.md`](client/public/images/CREDITS.md). Four artifact photos are stand-ins for the exact GEM object and are marked there.
-- **3D scans** of real sculpture from Wikimedia Commons: seated Thutmose III and Khonsu (OmarElAtabany, CC BY-SA 4.0), seated Ramesses II and Sekhmet (Rama, CC BY-SA 3.0 FR), a royal head (Dr. Moacir Elias Santos / Casa Museu Eva Klabin, CC BY-SA 4.0). Converted and compressed for the web; the modified files stay under CC BY-SA. Full list in [`client/public/models/hq/CREDITS.md`](client/public/models/hq/CREDITS.md).
-- **3D textures and lighting:** sand, sandstone blocks, red and black granite from ambientCG and Poly Haven, and the "Rogland Sunset" HDRI by Greg Zaal (Poly Haven), all CC0.
+- **3D statue:** a photogrammetry scan of the seated Thutmose III from Karnak by OmarElAtabany (CC BY-SA 4.0, Wikimedia Commons), converted and compressed for the web; see [`client/public/models/hq/CREDITS.md`](client/public/models/hq/CREDITS.md). The obelisk, entrance pyramid and badge are modelled in code.
 - **Fonts:** Bricolage Grotesque and Atkinson Hyperlegible Next (SIL Open Font License), self-hosted through Fontsource.
 - **GEM content:** the riddles, facts and zones were written from public sources listed in section 26 of the master document and in each stop's `sources` in `gem-riddles.json`. Stops marked `check` there still need confirming on a museum visit.
 - **Visual reference:** the Grand Egyptian Museum's own website (gem.eg). MuseQuest is not affiliated with the museum.

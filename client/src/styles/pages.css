@@ -271,8 +271,9 @@
 /* ---------- journey (3D) ---------- */
 .journey {
   position: relative;
-  height: 430vh;
-  background: #f6e3cf;
+  height: 380vh;
+  /* a plain sand ground lit from the right, where the object turns */
+  background: radial-gradient(ellipse 60% 70% at 68% 52%, #fdf7ef 0%, #f6e9d8 45%, #ecd9c1 100%);
 }
 .journey--still {
   height: auto;
@@ -292,7 +293,7 @@
   inset: 0;
 }
 .journey__loading {
-  background: linear-gradient(#e9b98a, #fbeee2 60%, #e8cfae 60%);
+  background: transparent;
 }
 .journey__ui {
   position: relative;

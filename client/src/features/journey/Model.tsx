@@ -72,13 +72,9 @@ export function Model({ url, height, position = [0, 0, 0], rotation = [0, 0, 0],
   return <primitive object={obj} position={position} rotation={rotation} />;
 }
 
-/** Photogrammetry scans of real sculpture from Wikimedia Commons (see models/hq/CREDITS.md). */
+/** Photogrammetry scan of real sculpture from Wikimedia Commons (see models/hq/CREDITS.md). */
 export const MODELS = {
   thutmose: '/models/hq/pharaoh-seated.glb',
-  ramesses: '/models/hq/ramesses-seated.glb',
-  sekhmet: '/models/hq/sekhmet.glb',
-  khonsu: '/models/hq/khonsu.glb',
-  royalHead: '/models/hq/pharaoh-head.glb',
 };
 
 export function preloadModels() {
