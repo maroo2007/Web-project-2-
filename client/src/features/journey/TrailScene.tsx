@@ -15,11 +15,33 @@ import { obeliskShaft, sealFace } from './surfaces';
 const GOLD = '#d9a748';
 const COUNT = 4;
 
-/** How present object `i` is at scroll position `x` (0..COUNT-1): 1 on its own scene, 0 two halves away. */
+/**
+ * How present object `i` is at scroll position `x` (0..COUNT-1). Each object holds fully
+ * for a stretch around its own scene, then fades across a wide band, so at the halfway
+ * point between two scenes both are on screen and cross-dissolve.
+ */
 function presence(x: number, i: number) {
-  const d = Math.abs(x - i);
-  const v = THREE.MathUtils.clamp(1 - d * 1.7, 0, 1);
-  return v * v * (3 - 2 * v);
+  const t = THREE.MathUtils.clamp((Math.abs(x - i) - 0.2) / 0.62, 0, 1);
+  return 1 - t * t * (3 - 2 * t);
+}
+
+/** Sets every material under `root` to `alpha` of its own opacity (marked transparent once). */
+function fade(root: THREE.Object3D, alpha: number) {
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const m of mats) {
+      if (m.userData.baseOpacity === undefined) {
+        m.userData.baseOpacity = m.opacity;
+        if (!m.transparent) {
+          m.transparent = true;
+          m.needsUpdate = true;
+        }
+      }
+      m.opacity = m.userData.baseOpacity * alpha;
+    }
+  });
 }
 
 /** A soft round shadow drawn once on a canvas, laid under each object. */
@@ -41,31 +63,49 @@ function useSoftShadow() {
 }
 
 /**
- * One slot on the turntable. It rises into place, turns, and sinks away as the visitor
- * scrolls past its scene. `turn` is how fast it spins (radians per second).
+ * One slot on the turntable. The object holds still on its scene, turning slowly.
+ * Arriving, it rises from below and to the side, grows, and swings round to face the
+ * visitor; leaving, it lifts away, keeps turning and dissolves while the next one comes in.
  */
 function Slot({ index, progress, children, turn = 0.35 }: { index: number; progress: MotionValue<number>; children: ReactNode; turn?: number }) {
   const g = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const smooth = useRef(0);
+  const yaw = useRef(0);
   const shadowTex = useSoftShadow();
   const { size } = useThree();
   useFrame((_, dt) => {
     if (!g.current || !spin.current) return;
     const step = Math.min(dt, 0.05);
-    smooth.current = THREE.MathUtils.damp(smooth.current, progress.get() * (COUNT - 1), 6, step);
+    // soft follow of the scroll, so a flick of the wheel becomes a glide
+    smooth.current = THREE.MathUtils.damp(smooth.current, progress.get() * (COUNT - 1), 4.2, step);
     const x = smooth.current;
     const v = presence(x, index);
     const d = x - index; // negative: still to come, positive: already passed
-    g.current.visible = v > 0.002;
+    g.current.visible = v > 0.003;
+    yaw.current += step * turn;
     if (!g.current.visible) return;
-    // wide screens: the caption sits on the left, so the object stands right of centre
     const wide = size.width / size.height >= 1;
-    g.current.position.set(wide ? 2.3 : 0, (wide ? 0 : 1.5) - d * 1.4, 0);
-    g.current.scale.setScalar((wide ? 1 : 0.62) * (0.72 + 0.28 * v));
-    spin.current.rotation.y += step * turn;
-    if (shadow.current) (shadow.current.material as THREE.MeshBasicMaterial).opacity = v;
+    const out = 1 - v; // 0 while settled, 1 when gone
+    const ease = out * out;
+    // wide screens: the caption sits on the left, so the object stands right of centre
+    const baseX = wide ? 2.3 : 0;
+    const baseY = wide ? 0 : 1.5;
+    const k = wide ? 1 : 0.62;
+    if (d > 0) {
+      // leaving: lifts straight away, drifts left and shrinks, so it clears the next object
+      g.current.position.set(baseX - out * 0.9 * k, baseY + out * 3 * k, 0);
+      g.current.scale.setScalar(k * (1 - 0.4 * out));
+    } else {
+      // arriving: rises from below and the right and grows, settling softly
+      g.current.position.set(baseX + ease * 1.6 * k, baseY - ease * 2.6 * k, 0);
+      g.current.scale.setScalar(k * (0.7 + 0.3 * v));
+    }
+    // the turntable turn, plus a swing that settles to face the visitor as it arrives
+    spin.current.rotation.set(Math.sign(d) * ease * 0.18, yaw.current - Math.sign(d) * ease * 1.8, 0);
+    fade(spin.current, v);
+    if (shadow.current) (shadow.current.material as THREE.MeshBasicMaterial).opacity = v * v;
   });
   return (
     <group ref={g} visible={false}>
@@ -84,7 +124,7 @@ function EntrancePyramid() {
     <group position={[0, -1.62, 0]}>
       <mesh position={[0, 1.45, 0]} rotation-y={Math.PI / 4}>
         <coneGeometry args={[1.9, 2.9, 4, 1]} />
-        <meshStandardMaterial color="#e2a948" metalness={0.9} roughness={0.25} flatShading />
+        <meshStandardMaterial transparent color="#e2a948" metalness={0.9} roughness={0.25} flatShading />
       </mesh>
       {/* the glass lattice: thin dark lines over each face */}
       <mesh position={[0, 1.45, 0]} rotation-y={Math.PI / 4} scale={1.002}>
@@ -120,12 +160,12 @@ function HangingObelisk() {
     [-0.42, 0.42],
     [0.42, 0.42],
   ];
-  const steel = <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.3} />;
+  const steel = <meshStandardMaterial transparent color="#3b3430" metalness={0.85} roughness={0.3} />;
   return (
     <group position={[0, -1.62, 0]}>
       <mesh position={[0, 0.05, 0]}>
         <boxGeometry args={[1.4, 0.1, 1.4]} />
-        <meshStandardMaterial color="#2c2724" roughness={0.3} />
+        <meshStandardMaterial transparent color="#2c2724" roughness={0.3} />
       </mesh>
       {cols.map(([x, z]) => (
         <mesh key={`${x}${z}`} position={[x, 0.5, z]}>
@@ -139,11 +179,11 @@ function HangingObelisk() {
       </mesh>
       <group position={[0, 0.95, 0]}>
         <mesh geometry={shaft}>
-          <meshStandardMaterial map={faceMap} bumpMap={faceMap} bumpScale={2} roughness={0.6} color="#f2d7cc" />
+          <meshStandardMaterial transparent map={faceMap} bumpMap={faceMap} bumpScale={2} roughness={0.6} color="#f2d7cc" />
         </mesh>
         <mesh position={[0, 2.25 + 0.13, 0]} rotation-y={Math.PI / 4}>
           <coneGeometry args={[0.27 / Math.SQRT2 + 0.001, 0.26, 4, 1]} />
-          <meshStandardMaterial map={capMap} roughness={0.55} color="#f2d7cc" flatShading />
+          <meshStandardMaterial transparent map={capMap} roughness={0.55} color="#f2d7cc" flatShading />
         </mesh>
       </group>
     </group>
@@ -151,7 +191,7 @@ function HangingObelisk() {
 }
 
 // the scan carries no colour of its own: polished black granite
-const BLACK_GRANITE = { '*': { color: '#3a332e', roughness: 0.28, metalness: 0.1, envMapIntensity: 1.2 } };
+const BLACK_GRANITE = { '*': { color: '#3a332e', roughness: 0.28, metalness: 0.1, envMapIntensity: 1.2, transparent: true } };
 
 /** The statue the visitor finds: Thutmose III seated, a photogrammetry scan. */
 function Statue() {
@@ -165,16 +205,16 @@ function Seal() {
     <group position={[0, 0.1, 0]}>
       <mesh rotation-x={Math.PI / 2}>
         <cylinderGeometry args={[1.45, 1.45, 0.2, 96]} />
-        <meshStandardMaterial color={GOLD} metalness={1} roughness={0.24} envMapIntensity={1.4} />
+        <meshStandardMaterial transparent color={GOLD} metalness={1} roughness={0.24} envMapIntensity={1.4} />
       </mesh>
       <mesh>
         <torusGeometry args={[1.45, 0.085, 20, 112]} />
-        <meshStandardMaterial color={GOLD} metalness={1} roughness={0.18} envMapIntensity={1.5} />
+        <meshStandardMaterial transparent color={GOLD} metalness={1} roughness={0.18} envMapIntensity={1.5} />
       </mesh>
       {[0.101, -0.101].map((z) => (
         <mesh key={z} position={[0, 0, z]} rotation-y={z < 0 ? Math.PI : 0}>
           <circleGeometry args={[1.42, 96]} />
-          <meshStandardMaterial map={face.map} bumpMap={face.bump} bumpScale={3} metalness={1} roughness={0.26} envMapIntensity={1.4} />
+          <meshStandardMaterial transparent map={face.map} bumpMap={face.bump} bumpScale={3} metalness={1} roughness={0.26} envMapIntensity={1.4} />
         </mesh>
       ))}
     </group>

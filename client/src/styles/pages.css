@@ -942,3 +942,50 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 520px;
 }
+
+/* ---------- journey transitions ---------- */
+.journey__caption {
+  display: grid;
+}
+.journey__caption > .jx-card {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+/* a soft tint behind the object that changes with each scene (opacity only, so it never repaints) */
+.journey__glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.journey__glow > span {
+  position: absolute;
+  inset: 0;
+  transition: opacity 1.1s var(--ease-in-out);
+  will-change: opacity;
+}
+.journey__glow-0 {
+  background: radial-gradient(circle at 68% 52%, rgba(240, 178, 74, 0.38), rgba(240, 178, 74, 0) 38%);
+}
+.journey__glow-1 {
+  background: radial-gradient(circle at 68% 50%, rgba(218, 128, 104, 0.32), rgba(218, 128, 104, 0) 38%);
+}
+.journey__glow-2 {
+  background: radial-gradient(circle at 68% 54%, rgba(150, 118, 88, 0.3), rgba(150, 118, 88, 0) 38%);
+}
+.journey__glow-3 {
+  background: radial-gradient(circle at 68% 50%, rgba(246, 190, 84, 0.42), rgba(246, 190, 84, 0) 40%);
+}
+@media (max-aspect-ratio: 1/1) {
+  .journey__glow-0 {
+    background: radial-gradient(circle at 50% 33%, rgba(240, 178, 74, 0.38), rgba(240, 178, 74, 0) 45%);
+  }
+  .journey__glow-1 {
+    background: radial-gradient(circle at 50% 33%, rgba(218, 128, 104, 0.32), rgba(218, 128, 104, 0) 45%);
+  }
+  .journey__glow-2 {
+    background: radial-gradient(circle at 50% 33%, rgba(150, 118, 88, 0.3), rgba(150, 118, 88, 0) 45%);
+  }
+  .journey__glow-3 {
+    background: radial-gradient(circle at 50% 33%, rgba(246, 190, 84, 0.42), rgba(246, 190, 84, 0) 45%);
+  }
+}

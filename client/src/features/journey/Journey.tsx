@@ -77,6 +77,13 @@ function Extra({ kind }: { kind: Scene['extra'] }) {
   );
 }
 
+const EASE_OUT = [0.16, 1, 0.3, 1] as const;
+const CARD = {
+  enter: (dir: number) => ({ opacity: 0, y: dir * 44, scale: 0.97 }),
+  center: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.75, delay: 0.12, ease: EASE_OUT } },
+  exit: (dir: number) => ({ opacity: 0, y: dir * -36, scale: 0.97, transition: { duration: 0.4, ease: [0.4, 0, 1, 1] } }),
+};
+
 function hasWebGL(): boolean {
   try {
     const c = document.createElement('canvas');
@@ -117,8 +124,15 @@ export function Journey() {
   const [scene, setScene] = useState(0);
   const { scrollYProgress } = useScroll({ target: section, offset: ['start start', 'end end'] });
 
+  // 1 when scrolling down (new card rises from below), -1 when scrolling back up
+  const [dir, setDir] = useState(1);
+  const sceneRef = useRef(0);
   useMotionValueEvent(scrollYProgress, 'change', (p) => {
-    setScene(Math.min(SCENES.length - 1, Math.max(0, Math.round(p * (SCENES.length - 1)))));
+    const next = Math.min(SCENES.length - 1, Math.max(0, Math.round(p * (SCENES.length - 1))));
+    if (next === sceneRef.current) return;
+    setDir(next > sceneRef.current ? 1 : -1);
+    sceneRef.current = next;
+    setScene(next);
   });
 
   // While the visitor reads the hero, fetch three.js and the scene's files in the background.
@@ -167,6 +181,11 @@ export function Journey() {
         </div>
       ) : (
         <div className="journey__stage">
+          <div className="journey__glow" aria-hidden="true">
+            {SCENES.map((_, i) => (
+              <span key={i} className={`journey__glow-${i}`} style={{ opacity: i === scene ? 1 : 0 }} />
+            ))}
+          </div>
           <div className="journey__canvas">
             {mounted ? (
               <Suspense fallback={<div className="journey__loading" />}>
@@ -186,14 +205,16 @@ export function Journey() {
               </a>
             </div>
             <div className="journey__caption" aria-hidden="true">
-              <AnimatePresence mode="wait">
+              {/* the old card leaves while the new one arrives: both share one grid cell, so nothing jumps */}
+              <AnimatePresence initial={false} custom={dir}>
                 <motion.div
                   key={scene}
                   className="jx-card"
-                  initial={{ opacity: 0, y: 26 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -14, transition: { duration: 0.18 } }}
-                  transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+                  custom={dir}
+                  variants={CARD}
+                  initial="enter"
+                  animate="center"
+                  exit="exit"
                 >
                   <h3>{SCENES[scene].title}</h3>
                   <p>{SCENES[scene].body}</p>
