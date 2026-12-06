@@ -10,7 +10,7 @@ export function MuseumTile({ museum }: { museum: Museum }) {
       <Link to={`/museums/${museum.slug}`} className="tile__link">
         <div className="tile__media">
           {museum.coverUrl ? (
-            <img src={img(museum.coverUrl, 900)} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+            <img src={img(museum.coverUrl, 900)} alt="" loading="lazy" decoding="async" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
           ) : null}
         </div>
         <div className="tile__body">

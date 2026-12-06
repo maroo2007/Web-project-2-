@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
 import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 
 interface Slide {
@@ -62,7 +62,10 @@ export function HeroRiddles() {
   const [paused, setPaused] = useState(false);
   const [hoverPause, setHoverPause] = useState(false);
   const timer = useRef<number>();
-  const stopped = paused || hoverPause;
+  // off screen the slideshow stops: swapping photos there repainted the whole page mid-scroll
+  const section = useRef<HTMLElement>(null);
+  const onScreen = useInView(section, { margin: '0px 0px -10% 0px' });
+  const stopped = paused || hoverPause || !onScreen;
 
   const swap = useRef<number>();
   // drop the cloth over the old object first, so the next photo is never seen before its riddle
@@ -94,7 +97,7 @@ export function HeroRiddles() {
   const s = SLIDES[i];
 
   return (
-    <section className="hero" aria-labelledby="hero-title" aria-roledescription="carousel">
+    <section ref={section} className="hero" aria-labelledby="hero-title" aria-roledescription="carousel">
       <div className="hero__bg" aria-hidden="true">
         <AnimatePresence initial={false}>
           <motion.img
@@ -170,7 +173,7 @@ export function HeroRiddles() {
               <motion.div
                 className="riddle-card__cloth"
                 initial={false}
-                animate={{ clipPath: revealed ? 'inset(0 0 100% 0)' : 'inset(0 0 0% 0)' }}
+                animate={{ y: revealed ? '-101%' : '0%' }}
                 transition={{ duration: reduce ? 0.01 : 0.9, ease: [0.76, 0, 0.24, 1] }}
               >
                 <AnimatePresence mode="wait" initial={false}>

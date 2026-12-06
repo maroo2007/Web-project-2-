@@ -143,7 +143,7 @@ function Photos({ a }: { a: ArtifactDetail }) {
         <ul className="photo-grid">
           {a.photos.map((p) => (
             <li key={p.id} className={p.isCover ? 'is-cover' : undefined}>
-              <img src={img(p.url, 400)} alt={p.altText} loading="lazy" />
+              <img src={img(p.url, 400)} alt={p.altText} loading="lazy" decoding="async" />
               <div className="photo-grid__bar">
                 {p.isCover ? (
                   <span className="tag tag--sun">
@@ -453,7 +453,7 @@ export default function Artifacts() {
             <li key={a.id}>
               <button type="button" className="art-card" onClick={() => setF({ edit: a.id, page: f.page })}>
                 <span className="art-card__media" aria-hidden="true">
-                  {a.coverUrl ? <img src={img(a.coverUrl, 500)} alt="" loading="lazy" /> : <ImagePlus />}
+                  {a.coverUrl ? <img src={img(a.coverUrl, 500)} alt="" loading="lazy" decoding="async" /> : <ImagePlus />}
                 </span>
                 <span className="art-card__body">
                   <strong>{a.name}</strong>

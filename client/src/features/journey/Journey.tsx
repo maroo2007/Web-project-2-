@@ -93,7 +93,7 @@ export function StaticJourney() {
       {SCENES.map((s, i) => (
         <li key={s.title} className="jx-static__item">
           <div className="jx-static__photo">
-            <img src={s.photo} alt={s.photoAlt} loading="lazy" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
+            <img src={s.photo} alt={s.photoAlt} loading="lazy" decoding="async" onError={(e) => (e.currentTarget.style.visibility = 'hidden')} />
             <span className="jx-static__n" aria-hidden="true">
               {i + 1}
             </span>
@@ -124,7 +124,12 @@ export function Journey() {
   // While the visitor reads the hero, fetch three.js and the scene's files in the background.
   useEffect(() => {
     if (reduce || !webgl) return;
-    const start = () => import('./TrailScene').then((m) => m.preloadScene());
+    // create the canvas now too: compiling the scene's shaders mid-scroll is what caused the freeze
+    const start = () =>
+      import('./TrailScene').then((m) => {
+        m.preloadScene();
+        setMounted(true);
+      });
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     const id = w.requestIdleCallback ? w.requestIdleCallback(start) : window.setTimeout(start, 1500);
     return () => {
@@ -185,8 +190,8 @@ export function Journey() {
                 <motion.div
                   key={scene}
                   className="jx-card"
-                  initial={{ opacity: 0, y: 26, clipPath: 'inset(0 0 100% 0)' }}
-                  animate={{ opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' }}
+                  initial={{ opacity: 0, y: 26 }}
+                  animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -14, transition: { duration: 0.18 } }}
                   transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
                 >

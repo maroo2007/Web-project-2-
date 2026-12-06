@@ -104,7 +104,7 @@ export default function Trail() {
               </span>
               {s.state === 'SOLVED' ? (
                 <Link to={`/me/quests/${quest.id}/steps/${s.id}`} className="step__card">
-                  {s.photoUrl ? <img className="step__thumb" src={img(s.photoUrl, 200)} alt="" loading="lazy" /> : null}
+                  {s.photoUrl ? <img className="step__thumb" src={img(s.photoUrl, 200)} alt="" loading="lazy" decoding="async" /> : null}
                   <span className="step__text">
                     <span className="step__label">Step {s.position} · solved</span>
                     <strong>{s.artifactName}</strong>

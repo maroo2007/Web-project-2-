@@ -593,15 +593,29 @@
   color: var(--on-sun);
 }
 .step--open .step__node {
+  position: relative;
   background: var(--ink-strong);
   border-color: var(--ink-strong);
   color: var(--wall);
   box-shadow: 0 0 0 6px var(--sun-wash);
+}
+/* the pulse is a separate ring that only scales and fades, so it never repaints */
+.step--open .step__node::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border: 2px solid rgba(234, 114, 0, 0.35);
   animation: beacon 2.2s var(--ease-in-out) infinite;
+  pointer-events: none;
 }
 @keyframes beacon {
-  50% {
-    box-shadow: 0 0 0 11px rgba(234, 114, 0, 0.12);
+  0% {
+    transform: scale(0.9);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
   }
 }
 .step__card {

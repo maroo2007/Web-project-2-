@@ -96,7 +96,7 @@ npm run prisma:deploy --workspace server && npm run seed --workspace server && n
 npm run dev --workspace client
 ```
 
-The site runs at http://localhost:5173 and the API at http://localhost:4000. Vite proxies `/api` and `/socket.io` to the API, so the client needs no environment variables in development.
+The site runs at http://localhost:5173 and the API at http://localhost:4000. The development server is noticeably slower than the real build; to judge speed and the 3D intro, build the client and serve it with `npm run build --workspace client && npm run preview --workspace client`, which runs at http://localhost:4173 with the same API proxy. Vite proxies `/api` and `/socket.io` to the API, so the client needs no environment variables in development.
 
 ## Tests
 

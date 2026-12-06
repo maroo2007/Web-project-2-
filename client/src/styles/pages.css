@@ -392,21 +392,27 @@
   color: var(--ink-strong);
 }
 .jx-type {
+  position: relative;
   display: inline-block;
-  overflow: hidden;
   white-space: nowrap;
-  border-right: 2px solid var(--sun);
-  width: 12ch;
-  animation: type 1.8s steps(12) 0.3s both, caret 0.8s step-end infinite;
+  padding-right: 3px;
+}
+/* the letters are uncovered by a sliding mask (transform only, so typing never triggers layout) */
+.jx-type::after {
+  content: '';
+  position: absolute;
+  inset: -2px -2px -2px 0;
+  background: var(--wall);
+  border-left: 2px solid var(--sun);
+  transform-origin: right;
+  animation: type 1.8s steps(12) 0.3s both;
 }
 @keyframes type {
   from {
-    width: 0;
+    transform: scaleX(1);
   }
-}
-@keyframes caret {
-  50% {
-    border-color: transparent;
+  to {
+    transform: scaleX(0);
   }
 }
 .jx-answer__ok {
@@ -906,4 +912,32 @@
   .auth__art figcaption {
     display: none;
   }
+}
+
+/* ---------- rendering performance ----------
+   The 3D stage is painted on its own, so a caption change inside it no longer
+   re-lays-out and repaints the whole page. Sections below the fold skip layout
+   and paint until they come near the viewport. */
+.journey__stage {
+  contain: layout paint style;
+  isolation: isolate;
+}
+.journey__canvas {
+  contain: strict;
+  transform: translateZ(0);
+}
+.journey__caption,
+.journey__rail {
+  contain: layout paint;
+  will-change: transform;
+}
+.explorers,
+.home-museums,
+.closing {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}
+.site-footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 520px;
 }

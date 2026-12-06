@@ -1,7 +1,6 @@
-import { Suspense, useMemo, useRef } from 'react';
+import { memo, Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { ContactShadows, Environment, Sparkles, useTexture } from '@react-three/drei';
-import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing';
+import { Preload, useEnvironment, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import { Model, MODELS, preloadModels } from './Model';
@@ -14,6 +13,7 @@ import { coursesBump, facadeMaps, obeliskShaft, sealFace } from './surfaces';
  */
 
 const GOLD = '#b98a3c';
+const SAND_NORMAL = new THREE.Vector2(1.2, 1.2);
 
 // camera stops and what each one looks at
 const STOPS: { pos: [number, number, number]; look: [number, number, number]; subject: [number, number, number] }[] = [
@@ -40,7 +40,7 @@ function holdAtStops(p: number) {
 }
 
 function CameraRig({ progress }: { progress: MotionValue<number> }) {
-  const { camera, pointer, size } = useThree();
+  const { camera, pointer, size, invalidate } = useThree();
   const t = useRef(0);
   const look = useMemo(() => new THREE.Vector3(), []);
   const subject = useMemo(() => new THREE.Vector3(), []);
@@ -48,6 +48,7 @@ function CameraRig({ progress }: { progress: MotionValue<number> }) {
   useFrame((_, dt) => {
     const target = holdAtStops(THREE.MathUtils.clamp(progress.get(), 0, 1));
     t.current = THREE.MathUtils.damp(t.current, target, 4, Math.min(dt, 0.05));
+    if (Math.abs(t.current - target) > 0.0005) invalidate();
     posCurve.getPoint(t.current, pos);
     lookCurve.getPoint(t.current, look);
     const portrait = size.width / size.height < 1;
@@ -112,7 +113,7 @@ function useStone(name: 'sand' | 'sandstone-blocks' | 'red-granite' | 'black-gra
       const t = raw[key].clone();
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(...repeat);
-      t.anisotropy = 8;
+      t.anisotropy = 4;
       t.colorSpace = key === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.needsUpdate = true;
       out[key] = t;
@@ -152,7 +153,7 @@ function Ground() {
   return (
     <group>
       <mesh geometry={geo} rotation-x={-Math.PI / 2} receiveShadow>
-        <meshStandardMaterial {...sand} color="#f0d9b8" normalScale={new THREE.Vector2(1.2, 1.2)} />
+        <meshStandardMaterial {...sand} color="#f0d9b8" normalScale={SAND_NORMAL} />
       </mesh>
       {/* the paved forecourt in pale sandstone slabs */}
       <mesh rotation-x={-Math.PI / 2} position={[0, 0.02, 2]} receiveShadow>
@@ -166,16 +167,17 @@ function Ground() {
 /** The sloping facade: a skin of triangular panels with carved joints, a few lit from inside. */
 function Facade() {
   const { map, bump, emissive } = useMemo(facadeMaps, []);
+  const env = useSkyEnv();
   return (
     <group position={[0, 0, -24]}>
       <mesh position={[0, 4.1, 0]} rotation-x={-0.22} receiveShadow castShadow>
         <boxGeometry args={[70, 8.4, 0.6]} />
-        <meshStandardMaterial map={map} bumpMap={bump} bumpScale={1.2} emissiveMap={emissive} emissive="#ffd9a6" emissiveIntensity={0.22} roughness={0.6} color="#e9ddcc" />
+        <meshStandardMaterial map={map} bumpMap={bump} bumpScale={1.2} emissiveMap={emissive} emissive="#ffd9a6" emissiveIntensity={0.22} roughness={0.6} color="#f4ebe0" />
       </mesh>
       {/* the gold pyramid over the entrance */}
       <mesh position={[-6, 3.1, 3.4]} rotation-y={Math.PI / 4} castShadow>
         <coneGeometry args={[4.4, 6.2, 4, 1]} />
-        <meshStandardMaterial color="#e9b45a" metalness={0.85} roughness={0.22} emissive="#7a4206" emissiveIntensity={0.25} flatShading />
+        <meshStandardMaterial color="#e9b45a" metalness={0.85} roughness={0.22} emissive="#7a4206" emissiveIntensity={0.25} flatShading envMap={env} envMapIntensity={0.7} />
       </mesh>
     </group>
   );
@@ -185,6 +187,7 @@ function Facade() {
 function HangingObelisk() {
   const ob = useRef<THREE.Group>(null);
   const granite = useTexture('/images/textures/granite-cartouches.jpg');
+  const env = useSkyEnv();
   const [faceMap, faceBump, capMap] = useMemo(() => {
     const face = granite.clone();
     face.wrapS = face.wrapT = THREE.RepeatWrapping;
@@ -204,9 +207,6 @@ function HangingObelisk() {
     return [face, bump, cap];
   }, [granite]);
   const shaft = useMemo(() => obeliskShaft(1.15, 0.78, 7.6), []);
-  useFrame(({ clock }) => {
-    if (ob.current) ob.current.position.y = 3.45 + Math.sin(clock.elapsedTime * 0.8) * 0.03;
-  });
   const cols: [number, number][] = [
     [-1.25, -1.25],
     [1.25, -1.25],
@@ -228,18 +228,18 @@ function HangingObelisk() {
         <group key={`${x}${z}`} position={[x, 0, z]}>
           <mesh position={[0, 1.85, 0]} castShadow>
             <cylinderGeometry args={[0.13, 0.13, 3.1, 24]} />
-            <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.32} />
+            <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.32} envMap={env} envMapIntensity={0.7} />
           </mesh>
           <mesh position={[0, 0.36, 0]}>
             <cylinderGeometry args={[0.22, 0.24, 0.12, 24]} />
-            <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.35} />
+            <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.35} envMap={env} envMapIntensity={0.7} />
           </mesh>
         </group>
       ))}
       {/* the steel cradle the shaft sits in */}
       <mesh position={[0, 3.38, 0]} castShadow>
         <boxGeometry args={[2.9, 0.14, 2.9]} />
-        <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.32} />
+        <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.32} envMap={env} envMapIntensity={0.7} />
       </mesh>
       <group ref={ob} position={[0, 3.45, 0]}>
         <mesh geometry={shaft} castShadow receiveShadow>
@@ -262,7 +262,14 @@ const STONE = {
 };
 
 /** The statue the visitor finds: Thutmose III seated, in black granite, on a lit plinth. */
+/** Adds the sky reflection to a stone finish. */
+function useLit(paint: (typeof STONE)[keyof typeof STONE]) {
+  const env = useSkyEnv();
+  return useMemo(() => ({ '*': { ...paint['*'], envMap: env, envMapIntensity: 0.75 } }), [paint, env]);
+}
+
 function FoundStatue() {
+  const black = useLit(STONE.black);
   return (
     <group position={[7.4, 0, 0]}>
       <Plinth w={2.2} h={1.2} d={2.2} position={[0, 0, 0]} />
@@ -270,7 +277,7 @@ function FoundStatue() {
         <boxGeometry args={[2.26, 0.03, 2.26]} />
         <meshStandardMaterial color="#ea7200" roughness={0.5} />
       </mesh>
-      <Model url={MODELS.thutmose} height={2.9} position={[0, 1.23, 0]} rotation={[0, -0.35, 0]} paint={STONE.black} />
+      <Model url={MODELS.thutmose} height={2.9} position={[0, 1.23, 0]} rotation={[0, -0.35, 0]} paint={black} />
       <pointLight position={[-1.8, 4.2, 2.8]} intensity={14} distance={10} decay={2} color="#ffd8a8" />
     </group>
   );
@@ -278,18 +285,19 @@ function FoundStatue() {
 
 /** Statues lining the back of the forecourt, each on its plinth, facing the visitor. */
 function Avenue() {
-  const pieces: { url: string; x: number; z: number; h: number; plinth: number; paint: (typeof STONE)[keyof typeof STONE]; ry: number }[] = [
-    { url: MODELS.khonsu, x: -15, z: -7, h: 3.2, plinth: 0.9, paint: STONE.black, ry: 0.25 },
-    { url: MODELS.ramesses, x: -2.2, z: -9, h: 3.8, plinth: 1.0, paint: STONE.red, ry: 0.05 },
-    { url: MODELS.sekhmet, x: 2.6, z: -8.5, h: 3.1, plinth: 1.0, paint: STONE.black, ry: -0.1 },
-    { url: MODELS.royalHead, x: 13.5, z: -6, h: 1.35, plinth: 1.9, paint: STONE.limestone, ry: -0.45 },
+  const lit = { black: useLit(STONE.black), red: useLit(STONE.red), limestone: useLit(STONE.limestone) };
+  const pieces: { url: string; x: number; z: number; h: number; plinth: number; paint: keyof typeof STONE; ry: number }[] = [
+    { url: MODELS.khonsu, x: -15, z: -7, h: 3.2, plinth: 0.9, paint: 'black', ry: 0.25 },
+    { url: MODELS.ramesses, x: -2.2, z: -9, h: 3.8, plinth: 1.0, paint: 'red', ry: 0.05 },
+    { url: MODELS.sekhmet, x: 2.6, z: -8.5, h: 3.1, plinth: 1.0, paint: 'black', ry: -0.1 },
+    { url: MODELS.royalHead, x: 13.5, z: -6, h: 1.35, plinth: 1.9, paint: 'limestone', ry: -0.45 },
   ];
   return (
     <group>
       {pieces.map((p) => (
         <group key={p.url} position={[p.x, 0, p.z]}>
           <Plinth w={p.h * 0.55 + 0.6} h={p.plinth} d={p.h * 0.55 + 0.6} position={[0, 0, 0]} />
-          <Model url={p.url} height={p.h} position={[0, p.plinth, 0]} rotation={[0, p.ry, 0]} paint={p.paint} />
+          <Model url={p.url} height={p.h} position={[0, p.plinth, 0]} rotation={[0, p.ry, 0]} paint={lit[p.paint]} />
         </group>
       ))}
     </group>
@@ -301,6 +309,8 @@ function Seal({ progress }: { progress: MotionValue<number> }) {
   const g = useRef<THREE.Group>(null);
   const holder = useRef<THREE.Group>(null);
   const face = useMemo(sealFace, []);
+  const env = useSkyEnv();
+  const invalidate = useThree((st) => st.invalidate);
   useFrame(({ clock }, dt) => {
     if (!g.current || !holder.current) return;
     g.current.rotation.y += dt * 0.45;
@@ -309,26 +319,26 @@ function Seal({ progress }: { progress: MotionValue<number> }) {
     const show = THREE.MathUtils.smoothstep(progress.get(), 0.6, 0.85);
     holder.current.scale.setScalar(THREE.MathUtils.damp(holder.current.scale.x, show, 6, Math.min(dt, 0.05)) || 0.0001);
     holder.current.visible = holder.current.scale.x > 0.01;
+    if (holder.current.visible || show > 0) invalidate();
   });
   return (
     <group ref={holder} position={[0, 9.6, -4]} scale={0.0001}>
       <group ref={g}>
-        <mesh rotation-x={Math.PI / 2} castShadow>
+        <mesh rotation-x={Math.PI / 2}>
           <cylinderGeometry args={[1.7, 1.7, 0.24, 96]} />
-          <meshStandardMaterial color={GOLD} metalness={1} roughness={0.3} envMapIntensity={0.35} />
+          <meshStandardMaterial color={GOLD} metalness={1} roughness={0.3} envMap={env} envMapIntensity={0.7} />
         </mesh>
         <mesh>
           <torusGeometry args={[1.7, 0.1, 24, 128]} />
-          <meshStandardMaterial color={GOLD} metalness={1} roughness={0.22} envMapIntensity={0.4} />
+          <meshStandardMaterial color={GOLD} metalness={1} roughness={0.22} envMap={env} envMapIntensity={0.8} />
         </mesh>
         {[0.121, -0.121].map((z) => (
           <mesh key={z} position={[0, 0, z]} rotation-y={z < 0 ? Math.PI : 0}>
             <circleGeometry args={[1.66, 96]} />
-            <meshStandardMaterial map={face.map} bumpMap={face.bump} bumpScale={3} metalness={1} roughness={0.32} envMapIntensity={0.35} />
+            <meshStandardMaterial map={face.map} bumpMap={face.bump} bumpScale={3} metalness={1} roughness={0.32} envMap={env} envMapIntensity={0.7} />
           </mesh>
         ))}
       </group>
-      <Sparkles count={50} scale={[5, 4, 3]} size={3.5} speed={0.35} color="#ffd38f" />
     </group>
   );
 }
@@ -359,9 +369,13 @@ function Pyramids() {
   );
 }
 
-/** Reflections and soft fill light from a real low-sun desert sky (Poly Haven, CC0). */
-function Reflections() {
-  return <Environment files="/hdri/rogland_sunset_1k.hdr" environmentIntensity={0.75} />;
+/**
+ * Reflections from a real low-sun desert sky (Poly Haven, CC0). Only metal and the statues
+ * sample it: on the ground and facade it filled the whole screen for almost no visible gain.
+ */
+const HDRI = '/hdri/rogland_sunset_1k.hdr';
+function useSkyEnv() {
+  return useEnvironment({ files: HDRI });
 }
 
 /** Start fetching the scene's files early (called while the visitor is still on the hero). */
@@ -371,63 +385,149 @@ export function preloadScene() {
   for (const n of ['sand', 'sandstone-blocks']) for (const m of ['color', 'normal', 'roughness']) useTexture.preload(`/textures/${n}/${m}.jpg`);
 }
 
-export default function TrailScene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
-  // ambient occlusion and bloom cost GPU time, so phones and small screens skip them
-  const rich = typeof window !== 'undefined' && window.innerWidth >= 900;
+/**
+ * The scene only renders when something changes: while the camera is still
+ * travelling after a scroll, while the badge is on screen, or while the pointer moves.
+ * Reading a caption with the page still costs no GPU time.
+ */
+function Driver({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => progress.on('change', () => invalidate()), [progress, invalidate]);
+  useEffect(() => {
+    if (!active) return;
+    invalidate();
+    const on = () => invalidate();
+    window.addEventListener('pointermove', on, { passive: true });
+    return () => window.removeEventListener('pointermove', on);
+  }, [invalidate, active]);
+  return null;
+}
+
+/**
+ * On Windows the browser finishes preparing some shaders only on the first real draw of each
+ * object, which showed up as hitches when the camera first turned toward something. So while
+ * the visitor is still on the hero, the scene is drawn once from every camera stop, with
+ * everything visible, into a throwaway frame.
+ */
+function Warmup() {
+  const { gl, scene, camera, invalidate } = useThree();
+  useEffect(() => {
+    const run = () => {
+      const hidden: THREE.Object3D[] = [];
+      const scaled: [THREE.Object3D, number][] = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+        if (o.scale.x < 0.01) {
+          scaled.push([o, o.scale.x]);
+          o.scale.setScalar(1);
+        }
+      });
+      const pos = camera.position.clone();
+      const quat = camera.quaternion.clone();
+      for (const s of STOPS) {
+        camera.position.set(...s.pos);
+        camera.lookAt(...s.look);
+        camera.updateMatrixWorld();
+        gl.render(scene, camera);
+      }
+      camera.position.copy(pos);
+      camera.quaternion.copy(quat);
+      for (const o of hidden) o.visible = false;
+      for (const [o, sc] of scaled) o.scale.setScalar(sc);
+      // draw the real view again so the throwaway frame never shows
+      invalidate();
+    };
+    // once the light pieces are up, and again after the statues have streamed in
+    const timers = [1500, 5000].map((ms) => window.setTimeout(run, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [gl, scene, camera, invalidate]);
+  return null;
+}
+
+/** Shadows are drawn once the pieces have loaded, then reused: nothing in the scene moves. */
+function ShadowBake() {
+  const gl = useThree((s) => s.gl);
+  const frames = useRef(0);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+  }, [gl]);
+  useFrame(() => {
+    // keep refreshing for the first frames while statues stream in, then stop
+    if (frames.current < 90) {
+      frames.current++;
+      gl.shadowMap.needsUpdate = true;
+    }
+  });
+  return null;
+}
+
+function TrailScene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
+  const wide = typeof window !== 'undefined' && window.innerWidth >= 900;
   return (
     <Canvas
-      shadows="soft"
-      dpr={[1, rich ? 1.5 : 1.25]}
-      frameloop={active ? 'always' : 'demand'}
+      shadows
+      dpr={[1, wide ? 1.25 : 1]}
+      frameloop="demand"
       camera={{ fov: 42, near: 0.1, far: 900, position: STOPS[0].pos }}
-      gl={{ antialias: !rich, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92 }}
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.92 }}
       aria-hidden="true"
     >
       <fog attach="fog" args={['#efd3b4', 70, 280]} />
-      <hemisphereLight args={['#ffe9cf', '#9a7550', 0.35]} />
+      <hemisphereLight args={['#fff4e6', '#b4a088', 0.62]} />
+      <ambientLight intensity={0.18} color="#fff6ec" />
       <directionalLight
         position={[-26, 24, 16]}
         intensity={3.4}
         color="#ffd6a0"
         castShadow
-        shadow-mapSize={rich ? [2048, 2048] : [1024, 1024]}
-        shadow-camera-left={-32}
-        shadow-camera-right={32}
-        shadow-camera-top={32}
-        shadow-camera-bottom={-32}
-        shadow-bias={-0.0003}
-        shadow-normalBias={0.04}
+        shadow-mapSize={[1024, 1024]}
+        shadow-camera-left={-30}
+        shadow-camera-right={30}
+        shadow-camera-top={30}
+        shadow-camera-bottom={-30}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.05}
       />
       <Sky />
       {/* each piece loads on its own, so the sky and ground show at once and the statues arrive as they finish */}
       <Suspense fallback={null}>
-        <Reflections />
+        <Ground />
+        <Preload all />
+      </Suspense>
+      <Pyramids />
+      <Suspense fallback={null}>
+        <Facade />
+        <Preload all />
       </Suspense>
       <Suspense fallback={null}>
-        <Ground />
+        <Seal progress={progress} />
+        <Preload all />
       </Suspense>
-      <Facade />
-      <Pyramids />
-      <Seal progress={progress} />
       <Suspense fallback={null}>
         <HangingObelisk />
+        <Preload all />
       </Suspense>
       <Suspense fallback={null}>
         <FoundStatue />
+        <Preload all />
       </Suspense>
       <Suspense fallback={null}>
         <Avenue />
+        <Preload all />
       </Suspense>
-      <ContactShadows position={[0, 0.03, 2]} opacity={0.45} scale={40} blur={2.2} far={6} resolution={rich ? 1024 : 512} color="#5a3d22" />
-      <Sparkles count={70} scale={[60, 10, 40]} position={[0, 4, 0]} size={2} speed={0.2} color="#fff3df" opacity={0.5} />
+      {/* compile every material and upload every texture up front, including the hidden seal */}
+      <Preload all />
+      <Warmup />
+      <ShadowBake />
+      <Driver progress={progress} active={active} />
       <CameraRig progress={progress} />
-      {rich ? (
-        <EffectComposer multisampling={4}>
-          <N8AO aoRadius={1.6} intensity={2.2} distanceFalloff={0.6} color="#3a2410" />
-          <Bloom mipmapBlur luminanceThreshold={0.92} intensity={0.45} />
-          <Vignette offset={0.28} darkness={0.42} />
-        </EffectComposer>
-      ) : null}
     </Canvas>
   );
 }
+
+// the caption above changes on scroll; it must not re-render the whole scene
+export default memo(TrailScene);

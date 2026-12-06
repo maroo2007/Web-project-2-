@@ -81,7 +81,7 @@ export default function MyQuests() {
                   {d.inProgress.map((t) => (
                     <li key={t.questId} className="inprog__item">
                       <div className="inprog__media" aria-hidden="true">
-                        {t.coverUrl ? <img src={img(t.coverUrl, 500)} alt="" loading="lazy" /> : null}
+                        {t.coverUrl ? <img src={img(t.coverUrl, 500)} alt="" loading="lazy" decoding="async" /> : null}
                       </div>
                       <div className="inprog__body">
                         <h3>{t.title}</h3>
