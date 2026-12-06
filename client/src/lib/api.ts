@@ -173,9 +173,16 @@ export async function api<T>(path: string, opts: Options = {}): Promise<T> {
   if (!res.ok) {
     const e = (isJson && (data as { error?: { code: string; message: string; details?: ApiError['details'] } }).error) || {
       code: 'HTTP_' + res.status,
-      message: res.status === 429 ? 'Too many attempts, try again in a few minutes.' : 'Something went wrong on our side.',
+      // an error that isn't our JSON comes from a proxy or host in front of the API
+      message:
+        res.status === 429
+          ? 'Too many attempts, try again in a few minutes.'
+          : isJson
+            ? 'Something went wrong on our side.'
+            : 'The server isn’t answering right now. Try again in a minute.',
     };
-    throw new ApiError(res.status, e.code, e.message, e.details);
+    // a 404 from a sleeping or missing host isn't "this museum doesn't exist": report it as 503
+    throw new ApiError(isJson ? res.status : 503, e.code, e.message, e.details);
   }
   return data as T;
 }
