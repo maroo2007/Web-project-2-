@@ -1,11 +1,11 @@
-import { memo, Suspense, useMemo, useRef, type ReactNode } from 'react';
+import { memo, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, Preload, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
 import type { MotionValue } from 'framer-motion';
 import { Model, MODELS, preloadModels } from './Model';
 import { cairoMap, obeliskShaft, papyrusSheet, riddleSheet, sealFace, TRAIL_STOPS } from './surfaces';
-import { storyAt } from './story';
+import { DROP_AT, storyAt } from './story';
 
 /**
  * "How a visit works" as a papyrus on a table. Scrolling first unrolls it, then an ink
@@ -72,6 +72,7 @@ function useSoftShadow() {
 }
 
 interface Story {
+  drop: number; // 0 out of sight above, 1 landed on the table (runs on the clock, not the scroll)
   open: number; // 0 rolled up, 1 fully open
   line: number; // how much of the trail is inked, 0..1 along its length
   pops: number[]; // per stop, how far its object has risen, 0..1
@@ -80,20 +81,31 @@ interface Story {
 /** Turns the scroll into the story's state, eased so a fast flick still reads as a smooth stroke. */
 function Director({ progress, story, at }: { progress: MotionValue<number>; story: React.MutableRefObject<Story>; at: number[] }) {
   useFrame((_, dt) => {
-    const { open, beat, s } = storyAt(THREE.MathUtils.clamp(progress.get(), 0, 1));
+    const p = THREE.MathUtils.clamp(progress.get(), 0, 1);
+    const { open, t, beat } = storyAt(p);
     const st = story.current;
-    st.open = damp(st.open, open, 7, dt);
-    // the line reaches this beat's stop in the first part of the beat, then the object rises
-    const from = beat === 0 ? 0 : at[beat - 1];
-    const target = open < 0.98 ? 0 : THREE.MathUtils.lerp(from, at[beat], smooth(clamp01(s / 0.32)));
-    st.line = damp(st.line, target, 6, dt);
-    for (let i = 0; i < BEATS; i++) {
-      const up = st.open > 0.97 && i === beat && st.line >= at[i] - 0.006;
-      st.pops[i] = damp(st.pops[i], up ? 1 : 0, up ? 5 : 9, dt);
+    const step = Math.min(dt, 0.05);
+    // the drop plays on its own clock once the visitor starts scrolling, and reverses at the top
+    st.drop = clamp01(st.drop + (p > DROP_AT ? step / 1.3 : -step / 0.7));
+    st.open = damp(st.open, st.drop >= 1 ? open : 0, 9, dt);
+    // the ink moves with every bit of scrolling: stop i at t = i, then on toward the next
+    const i = Math.min(BEATS - 1, Math.floor(t));
+    const target = st.open < 0.97 ? 0 : i >= BEATS - 1 ? 1 : THREE.MathUtils.lerp(at[i], at[i + 1], t - i);
+    st.line = damp(st.line, target, 10, dt);
+    for (let k = 0; k < BEATS; k++) {
+      const up = st.open > 0.97 && k === beat && st.line >= at[k] - 0.01;
+      st.pops[k] = damp(st.pops[k], up ? 1 : 0, up ? 2.1 : 5, dt);
     }
   });
   return null;
 }
+
+// the landing: falls with gravity, hits the table, one small bounce
+const landing = (u: number) => {
+  if (u < 0.62) return 1 - (u / 0.62) ** 2;
+  const b = (u - 0.62) / 0.38;
+  return 0.12 * Math.sin(b * Math.PI) * (1 - b);
+};
 
 /** The sheet, its two rollers and the trail inked on it, clipped to how far it has been unrolled. */
 function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; curve: THREE.CatmullRomCurve3; at: number[] }) {
@@ -136,6 +148,13 @@ function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; c
 
   useFrame(() => {
     const st = story.current;
+    // the rolled scroll falls in from above, turning as it comes, and settles square to the viewer
+    if (root.current) {
+      root.current.visible = st.drop > 0.001;
+      const u = st.drop;
+      root.current.position.y = landing(u) * 6.5;
+      root.current.rotation.set(0.35 * (1 - smooth(u)), (1 - smooth(u)) * Math.PI * 2.5, 0.18 * Math.sin(u * 9) * (1 - u));
+    }
     const half = 0.12 + (SHEET_W / 2 - 0.12) * st.open;
     // clip planes live in world space, so carry the sheet's transform over to them
     if (root.current) {
@@ -211,7 +230,10 @@ function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; c
   );
 }
 
-/** One object standing on a stop: lies flat on the sheet, then folds up like a pop-up page. */
+/**
+ * One object standing on a stop. It rises out of the sheet, spinning and growing until it
+ * stands full size, and sinks back the same way when the trail moves on.
+ */
 function Pop({
   index,
   story,
@@ -227,30 +249,31 @@ function Pop({
   height: number;
   /** how far to raise the object so its base sits on the sheet */
   lift?: number;
-  /** spin speed for round objects; others sway */
+  /** spin speed for round objects once standing; others sway */
   turn?: number;
 }) {
-  const hinge = useRef<THREE.Group>(null);
-  const spin = useRef<THREE.Group>(null);
+  const rise = useRef<THREE.Group>(null);
   const shadow = useRef<THREE.Mesh>(null);
   const shadowTex = useSoftShadow();
   const p = stopPoint(index);
   const k = 1.5 / height;
   useFrame(({ clock }) => {
-    const v = story.current.pops[index];
-    const g = hinge.current;
+    const v = clamp01(story.current.pops[index]);
+    const g = rise.current;
     if (!g) return;
     g.visible = v > 0.01;
     if (shadow.current) {
       shadow.current.visible = g.visible;
-      (shadow.current.material as THREE.MeshBasicMaterial).opacity = clamp01(v);
+      (shadow.current.material as THREE.MeshBasicMaterial).opacity = smooth(v);
     }
     if (!g.visible) return;
-    const e = easeOutBack(clamp01(v));
-    // hinged at its base: lying back flat on the sheet at 0, standing up at 1
-    g.rotation.x = -(1 - e) * (Math.PI / 2);
-    g.scale.setScalar(k * (0.4 + 0.6 * e));
-    if (spin.current) spin.current.rotation.y = turn ? clock.elapsedTime * turn : Math.sin(clock.elapsedTime * 0.6) * 0.28;
+    const e = easeOutBack(v);
+    // from below the sheet (hidden under the paper) up to standing on it
+    g.position.y = (e - 1) * 1.7;
+    g.scale.setScalar(k * (0.25 + 0.75 * e));
+    // one and a half turns on the way up, unwinding as it settles
+    const idle = turn ? clock.elapsedTime * turn : Math.sin(clock.elapsedTime * 0.6) * 0.28;
+    g.rotation.y = idle + (1 - smooth(v)) * Math.PI * 3;
   });
   return (
     <group position={[p.x, 0.03, p.z - 0.2]}>
@@ -258,10 +281,8 @@ function Pop({
         <planeGeometry args={[1.7, 1.2]} />
         <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
       </mesh>
-      <group ref={hinge} visible={false}>
-        <group ref={spin}>
-          <group position={[0, lift, 0]}>{children}</group>
-        </group>
+      <group ref={rise} visible={false}>
+        <group position={[0, lift, 0]}>{children}</group>
       </group>
     </group>
   );
@@ -304,8 +325,8 @@ function Rig({ story, curve }: { story: React.MutableRefObject<Story>; curve: TH
     const wide = aspect >= 1;
     curve.getPointAt(Math.min(1, st.line), pen);
     const following = st.open > 0.97 ? 1 : 0;
-    v.near = damp(v.near, following, 2.2, dt);
-    v.x = damp(v.x, following ? pen.x * 0.85 : 0, 2.6, dt);
+    v.near = damp(v.near, following, 3, dt);
+    v.x = damp(v.x, following ? pen.x * 0.85 : 0, 4, dt);
     // far: the whole closed or opening scroll; near: about two stops wide
     const far = wide ? 13 + Math.max(0, 1.7 - aspect) * 8 : 23;
     const near = wide ? 7.4 + Math.max(0, 1.7 - aspect) * 4 : 12.5;
@@ -559,21 +580,59 @@ export function preloadScene() {
   useTexture.preload('/images/textures/granite-cartouches.jpg');
 }
 
+/**
+ * Builds every shader before the visitor reaches the section. It waits a few frames so the
+ * reflections exist first (they change the shaders), then draws one real frame with every
+ * hidden object shown, scissored to a single pixel of the canvas. It has to be the canvas:
+ * an off-screen target skips tone mapping and so builds different shaders, and a plain
+ * compile misses the papyrus's clipping planes. Without this the papyrus froze for about
+ * half a second on arrival.
+ */
+function Warmup({ onDone }: { onDone: () => void }) {
+  const frame = useRef(0);
+  useFrame(({ gl, scene, camera }) => {
+    frame.current++;
+    if (frame.current === 4) {
+      const hidden: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (!o.visible) {
+          hidden.push(o);
+          o.visible = true;
+        }
+      });
+      gl.setScissorTest(true);
+      gl.setScissor(0, 0, 1, 1);
+      gl.render(scene, camera);
+      gl.setScissorTest(false);
+      for (const o of hidden) o.visible = false;
+    }
+    if (frame.current === 40) onDone();
+  });
+  return null;
+}
+
 function TrailScene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
-  const story = useRef<Story>({ open: 0, line: 0, pops: Array(BEATS).fill(0) });
+  const story = useRef<Story>({ drop: 0, open: 0, line: 0, pops: Array(BEATS).fill(0) });
   const { curve, at } = useTrail();
+  // render a handful of frames right after mounting (off screen, while the visitor reads the hero)
+  const [warm, setWarm] = useState(true);
   return (
     <Canvas
       dpr={[1, 1.5]}
-      frameloop={active ? 'always' : 'never'}
+      frameloop={active || warm ? 'always' : 'never'}
       camera={{ fov: 32, near: 0.1, far: 60, position: [0, 6, 9] }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1, localClippingEnabled: true }}
       aria-hidden="true"
+      // nothing shows below the table top: objects rising out of the sheet come from "inside" it
+      onCreated={({ gl }) => {
+        gl.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.05)];
+      }}
     >
       <ambientLight intensity={0.6} color="#fff3e4" />
       <directionalLight position={[3, 7, 5]} intensity={2.1} color="#ffe2bd" />
       <directionalLight position={[-5, 3, -4]} intensity={0.8} color="#cfe0ff" />
       <Studio />
+      {warm ? <Warmup onDone={() => setWarm(false)} /> : null}
       <Director progress={progress} story={story} at={at} />
       <Rig story={story} curve={curve} />
       <group>
