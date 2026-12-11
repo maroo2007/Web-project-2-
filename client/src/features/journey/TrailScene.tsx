@@ -1,11 +1,31 @@
-import { memo, Suspense, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer, Preload, useTexture } from '@react-three/drei';
-import * as THREE from 'three';
-import type { MotionValue } from 'framer-motion';
-import { Model, MODELS, preloadModels } from './Model';
-import { cairoMap, obeliskShaft, papyrusSheet, riddleSheet, sealFace, TRAIL_STOPS } from './surfaces';
-import { DROP_AT, storyAt } from './story';
+import {
+  memo,
+  Suspense,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  Environment,
+  Lightformer,
+  useProgress,
+  useTexture,
+} from "@react-three/drei";
+import * as THREE from "three";
+import type { MotionValue } from "framer-motion";
+import { Model, MODELS, preloadModels } from "./Model";
+import {
+  cairoMap,
+  obeliskShaft,
+  papyrusSheet,
+  riddleSheet,
+  sealFace,
+  TRAIL_STOPS,
+} from "./surfaces";
+import { DROP_AT, storyAt } from "./story";
+import { SCENE_READY } from "../../lib/intro";
 
 /**
  * "How a visit works" as a papyrus on a table. Scrolling first unrolls it, then an ink
@@ -13,7 +33,7 @@ import { DROP_AT, storyAt } from './story';
  * pop-up book: the map, the riddle, the obelisk it describes, the statue, the badge.
  */
 
-const GOLD = '#d9a748';
+const GOLD = "#d9a748";
 const BEATS = TRAIL_STOPS.length;
 
 // the papyrus in its own frame: lying flat, x across, z toward the viewer
@@ -28,15 +48,21 @@ const easeOutBack = (u: number) => {
   const c = 1.7;
   return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2);
 };
-const damp = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * Math.min(dt, 0.05)));
+const damp = (from: number, to: number, rate: number, dt: number) =>
+  from + (to - from) * (1 - Math.exp(-rate * Math.min(dt, 0.05)));
 
-const stopPoint = (i: number) => new THREE.Vector3((TRAIL_STOPS[i].u - 0.5) * SHEET_W, 0.02, (TRAIL_STOPS[i].v - 0.5) * SHEET_D);
+const stopPoint = (i: number) =>
+  new THREE.Vector3(
+    (TRAIL_STOPS[i].u - 0.5) * SHEET_W,
+    0.02,
+    (TRAIL_STOPS[i].v - 0.5) * SHEET_D,
+  );
 
 /** The trail's path across the sheet and where each stop falls along it (0..1 by length). */
 function useTrail() {
   return useMemo(() => {
     const pts = TRAIL_STOPS.map((_, i) => stopPoint(i));
-    const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+    const curve = new THREE.CatmullRomCurve3(pts, false, "centripetal", 0.5);
     const at = pts.map((p) => {
       let best = 0;
       let bestD = Infinity;
@@ -56,13 +82,13 @@ function useTrail() {
 /** A soft round shadow drawn once on a canvas, laid under each object. */
 function useSoftShadow() {
   return useMemo(() => {
-    const c = document.createElement('canvas');
+    const c = document.createElement("canvas");
     c.width = c.height = 256;
-    const g = c.getContext('2d')!;
+    const g = c.getContext("2d")!;
     const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    grad.addColorStop(0, 'rgba(70,45,20,0.42)');
-    grad.addColorStop(0.55, 'rgba(70,45,20,0.16)');
-    grad.addColorStop(1, 'rgba(70,45,20,0)');
+    grad.addColorStop(0, "rgba(70,45,20,0.42)");
+    grad.addColorStop(0.55, "rgba(70,45,20,0.16)");
+    grad.addColorStop(1, "rgba(70,45,20,0)");
     g.fillStyle = grad;
     g.fillRect(0, 0, 256, 256);
     const t = new THREE.CanvasTexture(c);
@@ -79,7 +105,15 @@ interface Story {
 }
 
 /** Turns the scroll into the story's state, eased so a fast flick still reads as a smooth stroke. */
-function Director({ progress, story, at }: { progress: MotionValue<number>; story: React.MutableRefObject<Story>; at: number[] }) {
+function Director({
+  progress,
+  story,
+  at,
+}: {
+  progress: MotionValue<number>;
+  story: React.MutableRefObject<Story>;
+  at: number[];
+}) {
   useFrame((_, dt) => {
     const p = THREE.MathUtils.clamp(progress.get(), 0, 1);
     const { open, t, beat } = storyAt(p);
@@ -90,7 +124,12 @@ function Director({ progress, story, at }: { progress: MotionValue<number>; stor
     st.open = damp(st.open, st.drop >= 1 ? open : 0, 9, dt);
     // the ink moves with every bit of scrolling: stop i at t = i, then on toward the next
     const i = Math.min(BEATS - 1, Math.floor(t));
-    const target = st.open < 0.97 ? 0 : i >= BEATS - 1 ? 1 : THREE.MathUtils.lerp(at[i], at[i + 1], t - i);
+    const target =
+      st.open < 0.97
+        ? 0
+        : i >= BEATS - 1
+          ? 1
+          : THREE.MathUtils.lerp(at[i], at[i + 1], t - i);
     st.line = damp(st.line, target, 10, dt);
     for (let k = 0; k < BEATS; k++) {
       const up = st.open > 0.97 && k === beat && st.line >= at[k] - 0.01;
@@ -107,22 +146,36 @@ const landing = (u: number) => {
   return 0.12 * Math.sin(b * Math.PI) * (1 - b);
 };
 
-/** The sheet, its two rollers and the trail inked on it, clipped to how far it has been unrolled. */
-function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; curve: THREE.CatmullRomCurve3; at: number[] }) {
+/** The sheet, its two rollers and the trail inked on it. The sheet widens as it unrolls, its drawing revealed from the middle out. */
+function Papyrus({
+  story,
+  curve,
+  at,
+}: {
+  story: React.MutableRefObject<Story>;
+  curve: THREE.CatmullRomCurve3;
+  at: number[];
+}) {
   const sheet = useMemo(papyrusSheet, []);
   const root = useRef<THREE.Group>(null);
   const left = useRef<THREE.Group>(null);
   const right = useRef<THREE.Group>(null);
   const pen = useRef<THREE.Mesh>(null);
   const marks = useRef<(THREE.Mesh | null)[]>([]);
-  const local = useMemo(() => [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0)], []);
-  const planes = useMemo(() => [new THREE.Plane(), new THREE.Plane()], []);
+  const paperMesh = useRef<THREE.Mesh>(null);
+  const trail = useRef<THREE.Group>(null);
+  // the sheet's own copy of the drawing, so revealing it does not touch the rollers' wrap
+  const paperTex = useMemo(() => {
+    const t = sheet.clone();
+    t.needsUpdate = true;
+    return t;
+  }, [sheet]);
 
   // the paper is not quite flat: a gentle ripple across it
   const paper = useMemo(() => {
     const geo = new THREE.PlaneGeometry(SHEET_W, SHEET_D, 72, 18);
     geo.rotateX(-Math.PI / 2);
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const pos = geo.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
@@ -131,17 +184,29 @@ function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; c
     geo.computeVertexNormals();
     return geo;
   }, []);
-  const tube = useMemo(() => new THREE.TubeGeometry(curve, 480, 0.026, 8, false), [curve]);
+  const tube = useMemo(
+    () => new THREE.TubeGeometry(curve, 480, 0.026, 8, false),
+    [curve],
+  );
   const tubeIndex = tube.index!.count;
 
   const mats = useMemo(
     () => ({
-      paper: new THREE.MeshStandardMaterial({ map: sheet, roughness: 0.92, side: THREE.DoubleSide, clippingPlanes: planes }),
-      ink: new THREE.MeshStandardMaterial({ color: '#7d2a12', roughness: 0.5, clippingPlanes: planes }),
-      off: new THREE.MeshStandardMaterial({ color: '#a8875a', roughness: 0.8, clippingPlanes: planes }),
-      on: new THREE.MeshStandardMaterial({ color: '#7d2a12', emissive: '#c2410c', emissiveIntensity: 0.35, roughness: 0.5, clippingPlanes: planes }),
+      paper: new THREE.MeshStandardMaterial({
+        map: paperTex,
+        roughness: 0.92,
+        side: THREE.DoubleSide,
+      }),
+      ink: new THREE.MeshStandardMaterial({ color: "#7d2a12", roughness: 0.5 }),
+      off: new THREE.MeshStandardMaterial({ color: "#a8875a", roughness: 0.8 }),
+      on: new THREE.MeshStandardMaterial({
+        color: "#7d2a12",
+        emissive: "#c2410c",
+        emissiveIntensity: 0.35,
+        roughness: 0.5,
+      }),
     }),
-    [sheet, planes],
+    [paperTex],
   );
   const stops = useMemo(() => TRAIL_STOPS.map((_, i) => stopPoint(i)), []);
   const tip = useMemo(() => new THREE.Vector3(), []);
@@ -153,17 +218,20 @@ function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; c
       root.current.visible = st.drop > 0.001;
       const u = st.drop;
       root.current.position.y = landing(u) * 6.5;
-      root.current.rotation.set(0.35 * (1 - smooth(u)), (1 - smooth(u)) * Math.PI * 2.5, 0.18 * Math.sin(u * 9) * (1 - u));
+      root.current.rotation.set(
+        0.35 * (1 - smooth(u)),
+        (1 - smooth(u)) * Math.PI * 2.5,
+        0.18 * Math.sin(u * 9) * (1 - u),
+      );
     }
     const half = 0.12 + (SHEET_W / 2 - 0.12) * st.open;
-    // clip planes live in world space, so carry the sheet's transform over to them
-    if (root.current) {
-      root.current.updateWorldMatrix(true, false);
-      local[0].constant = half;
-      local[1].constant = half;
-      planes[0].copy(local[0]).applyMatrix4(root.current.matrixWorld);
-      planes[1].copy(local[1]).applyMatrix4(root.current.matrixWorld);
-    }
+    // reveal rather than stretch: the sheet widens and shows the matching middle part of its
+    // drawing (no clipping planes, so its shader is built in the background like the others)
+    const w = (2 * half) / SHEET_W;
+    if (paperMesh.current) paperMesh.current.scale.x = w;
+    paperTex.repeat.x = w;
+    paperTex.offset.x = (1 - w) / 2;
+    if (trail.current) trail.current.visible = st.open > 0.97;
     // the rollers carry the paper not yet read: fatter while closed, and they roll as they travel
     const r = 0.13 + 0.16 * (1 - st.open);
     const sides: [THREE.Group | null, number][] = [
@@ -178,38 +246,54 @@ function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; c
     }
     tube.setDrawRange(0, Math.floor((tubeIndex * st.line) / 6) * 6);
     if (pen.current) {
-      pen.current.visible = st.line > 0.003 && st.line < 0.997 && st.open > 0.97;
+      pen.current.visible =
+        st.line > 0.003 && st.line < 0.997 && st.open > 0.97;
       curve.getPointAt(Math.min(1, st.line), tip);
       pen.current.position.set(tip.x, 0.07, tip.z);
     }
     marks.current.forEach((m, i) => {
-      if (m) m.material = st.open > 0.97 && st.line >= at[i] - 0.006 ? mats.on : mats.off;
+      if (m)
+        m.material =
+          st.open > 0.97 && st.line >= at[i] - 0.006 ? mats.on : mats.off;
     });
   });
 
   return (
     <group ref={root}>
-      <mesh geometry={paper} material={mats.paper} />
-      <mesh geometry={tube} material={mats.ink} />
-      {stops.map((p, i) => (
-        <mesh
-          key={i}
-          ref={(m) => {
-            marks.current[i] = m;
-          }}
-          position={[p.x, 0.035, p.z]}
-          material={mats.off}
-        >
-          <cylinderGeometry args={[TRAIL_STOPS[i].small ? 0.06 : 0.1, TRAIL_STOPS[i].small ? 0.06 : 0.1, 0.03, 28]} />
-        </mesh>
-      ))}
+      <mesh ref={paperMesh} geometry={paper} material={mats.paper} />
+      <group ref={trail} visible={false}>
+        <mesh geometry={tube} material={mats.ink} />
+        {stops.map((p, i) => (
+          <mesh
+            key={i}
+            ref={(m) => {
+              marks.current[i] = m;
+            }}
+            position={[p.x, 0.035, p.z]}
+            material={mats.off}
+          >
+            <cylinderGeometry
+              args={[
+                TRAIL_STOPS[i].small ? 0.06 : 0.1,
+                TRAIL_STOPS[i].small ? 0.06 : 0.1,
+                0.03,
+                28,
+              ]}
+            />
+          </mesh>
+        ))}
+      </group>
       {/* never shown: puts the "reached" material in the scene so it is compiled up front, not mid-scroll */}
       <mesh visible={false} material={mats.on} position={[0, -1, 0]}>
         <boxGeometry args={[0.01, 0.01, 0.01]} />
       </mesh>
       <mesh ref={pen} visible={false}>
         <sphereGeometry args={[0.055, 16, 12]} />
-        <meshStandardMaterial color="#ffb066" emissive="#ff7a12" emissiveIntensity={2} />
+        <meshStandardMaterial
+          color="#ffb066"
+          emissive="#ff7a12"
+          emissiveIntensity={2}
+        />
       </mesh>
       {[left, right].map((ref, k) => (
         <group key={k} ref={ref}>
@@ -219,8 +303,14 @@ function Papyrus({ story, curve, at }: { story: React.MutableRefObject<Story>; c
             <meshStandardMaterial map={sheet} color="#efdcb4" roughness={0.9} />
           </mesh>
           {[-1, 1].map((e) => (
-            <mesh key={e} position={[0, 0, e * (SHEET_D / 2 + 0.13)]} rotation-x={Math.PI / 2}>
-              <cylinderGeometry args={[ROLL_R * 0.55, ROLL_R * 0.7, 0.28, 24]} />
+            <mesh
+              key={e}
+              position={[0, 0, e * (SHEET_D / 2 + 0.13)]}
+              rotation-x={Math.PI / 2}
+            >
+              <cylinderGeometry
+                args={[ROLL_R * 0.55, ROLL_R * 0.7, 0.28, 24]}
+              />
               <meshStandardMaterial color="#6b4528" roughness={0.5} />
             </mesh>
           ))}
@@ -272,12 +362,19 @@ function Pop({
     g.position.y = (e - 1) * 1.7;
     g.scale.setScalar(k * (0.25 + 0.75 * e));
     // one and a half turns on the way up, unwinding as it settles
-    const idle = turn ? clock.elapsedTime * turn : Math.sin(clock.elapsedTime * 0.6) * 0.28;
+    const idle = turn
+      ? clock.elapsedTime * turn
+      : Math.sin(clock.elapsedTime * 0.6) * 0.28;
     g.rotation.y = idle + (1 - smooth(v)) * Math.PI * 3;
   });
   return (
     <group position={[p.x, 0.03, p.z - 0.2]}>
-      <mesh ref={shadow} rotation-x={-Math.PI / 2} position={[0, 0.01, 0.1]} visible={false}>
+      <mesh
+        ref={shadow}
+        rotation-x={-Math.PI / 2}
+        position={[0, 0.01, 0.1]}
+        visible={false}
+      >
         <planeGeometry args={[1.7, 1.2]} />
         <meshBasicMaterial map={shadowTex} transparent depthWrite={false} />
       </mesh>
@@ -295,7 +392,11 @@ function RiddleSheet() {
     <group>
       <mesh position={[0, 1.05, 0]}>
         <planeGeometry args={[2.6, 1.62]} />
-        <meshStandardMaterial map={face} roughness={0.9} side={THREE.DoubleSide} />
+        <meshStandardMaterial
+          map={face}
+          roughness={0.9}
+          side={THREE.DoubleSide}
+        />
       </mesh>
       {[1.05 + 0.86, 1.05 - 0.86].map((y) => (
         <mesh key={y} position={[0, y, 0]} rotation-z={Math.PI / 2}>
@@ -313,7 +414,13 @@ function RiddleSheet() {
  * The picture is slid sideways with the lens's film offset (not by turning the camera), so
  * the sheet stays square to the viewer: right of the caption on wide screens, above it on phones.
  */
-function Rig({ story, curve }: { story: React.MutableRefObject<Story>; curve: THREE.CatmullRomCurve3 }) {
+function Rig({
+  story,
+  curve,
+}: {
+  story: React.MutableRefObject<Story>;
+  curve: THREE.CatmullRomCurve3;
+}) {
   const { size, camera } = useThree();
   const cam = camera as THREE.PerspectiveCamera;
   const aspect = size.width / size.height;
@@ -348,7 +455,12 @@ function usePinGeometry(height: number, radius: number) {
     const pts = [new THREE.Vector2(0, 0)];
     for (let i = 0; i <= 24; i++) {
       const a = a0 + ((Math.PI / 2 - a0) * i) / 24;
-      pts.push(new THREE.Vector2(Math.max(1e-4, radius * Math.cos(a)), d + radius * Math.sin(a)));
+      pts.push(
+        new THREE.Vector2(
+          Math.max(1e-4, radius * Math.cos(a)),
+          d + radius * Math.sin(a),
+        ),
+      );
     }
     return new THREE.LatheGeometry(pts, 32);
   }, [height, radius]);
@@ -370,7 +482,7 @@ function MuseumMap() {
   const sheet = useMemo(() => {
     // four columns of vertices, every other one pushed forward: a sheet folded in three
     const geo = new THREE.PlaneGeometry(W, H, 3, 1);
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    const pos = geo.getAttribute("position") as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const col = Math.round((pos.getX(i) / W + 0.5) * 3);
       pos.setX(i, (col - 1.5) * dx);
@@ -384,10 +496,15 @@ function MuseumMap() {
   const onSheet = (u: number, v: number) => {
     const c = u * 3;
     const i = Math.min(2, Math.floor(c));
-    const z = THREE.MathUtils.lerp(i % 2 ? FOLD : 0, (i + 1) % 2 ? FOLD : 0, c - i);
+    const z = THREE.MathUtils.lerp(
+      i % 2 ? FOLD : 0,
+      (i + 1) % 2 ? FOLD : 0,
+      c - i,
+    );
     return new THREE.Vector3((c - 1.5) * dx, SHELF + (1 - v) * H, z + 0.01);
   };
-  const toWorld = (p: THREE.Vector3) => p.clone().applyEuler(new THREE.Euler(-LEAN, 0, 0));
+  const toWorld = (p: THREE.Vector3) =>
+    p.clone().applyEuler(new THREE.Euler(-LEAN, 0, 0));
   const gemAt = useMemo(() => onSheet(0.36, 0.56), []);
   const gem = useMemo(() => toWorld(gemAt), [gemAt]);
   const tahrir = useMemo(() => toWorld(onSheet(0.79, 0.36)), []);
@@ -400,12 +517,14 @@ function MuseumMap() {
   const ring = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
-    if (pin.current) pin.current.position.y = gem.y + 0.1 + Math.sin(t * 2.2) * 0.07;
+    if (pin.current)
+      pin.current.position.y = gem.y + 0.1 + Math.sin(t * 2.2) * 0.07;
     if (ring.current) {
       // a ring spreading out from the marked spot, once every 1.6 s
       const u = (t % 1.6) / 1.6;
       ring.current.scale.setScalar(0.4 + u * 1.6);
-      (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.75 * (1 - u);
+      (ring.current.material as THREE.MeshBasicMaterial).opacity =
+        0.75 * (1 - u);
     }
   });
 
@@ -454,7 +573,12 @@ function MuseumMap() {
       {/* the pins stand upright, their points on the two museums */}
       <group ref={pin} position={[gem.x, gem.y + 0.1, gem.z]}>
         <mesh geometry={bigPin}>
-          <meshStandardMaterial color="#EA7200" roughness={0.32} emissive="#7a3200" emissiveIntensity={0.25} />
+          <meshStandardMaterial
+            color="#EA7200"
+            roughness={0.32}
+            emissive="#7a3200"
+            emissiveIntensity={0.25}
+          />
         </mesh>
         <mesh position={[0, 0.56, 0.222]}>
           <circleGeometry args={[0.085, 32]} />
@@ -476,7 +600,7 @@ function MuseumMap() {
 
 /** Ramesses II's obelisk in carved pink granite, hung on four columns. */
 function HangingObelisk() {
-  const granite = useTexture('/images/textures/granite-cartouches.jpg');
+  const granite = useTexture("/images/textures/granite-cartouches.jpg");
   const [faceMap, capMap] = useMemo(() => {
     const face = granite.clone();
     face.wrapS = face.wrapT = THREE.RepeatWrapping;
@@ -499,7 +623,9 @@ function HangingObelisk() {
     [-0.42, 0.42],
     [0.42, 0.42],
   ];
-  const steel = <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.3} />;
+  const steel = (
+    <meshStandardMaterial color="#3b3430" metalness={0.85} roughness={0.3} />
+  );
   return (
     <group position={[0, -1.62, 0]}>
       <mesh position={[0, 0.05, 0]}>
@@ -518,11 +644,22 @@ function HangingObelisk() {
       </mesh>
       <group position={[0, 0.95, 0]}>
         <mesh geometry={shaft}>
-          <meshStandardMaterial map={faceMap} bumpMap={faceMap} bumpScale={2} roughness={0.6} color="#f2d7cc" />
+          <meshStandardMaterial
+            map={faceMap}
+            bumpMap={faceMap}
+            bumpScale={2}
+            roughness={0.6}
+            color="#f2d7cc"
+          />
         </mesh>
         <mesh position={[0, 2.25 + 0.13, 0]} rotation-y={Math.PI / 4}>
           <coneGeometry args={[0.27 / Math.SQRT2 + 0.001, 0.26, 4, 1]} />
-          <meshStandardMaterial map={capMap} roughness={0.55} color="#f2d7cc" flatShading />
+          <meshStandardMaterial
+            map={capMap}
+            roughness={0.55}
+            color="#f2d7cc"
+            flatShading
+          />
         </mesh>
       </group>
     </group>
@@ -530,11 +667,26 @@ function HangingObelisk() {
 }
 
 // the scan carries no colour of its own: polished black granite
-const BLACK_GRANITE = { '*': { color: '#5b524a', roughness: 0.32, metalness: 0.1, envMapIntensity: 1.6 } };
+const BLACK_GRANITE = {
+  "*": {
+    color: "#5b524a",
+    roughness: 0.32,
+    metalness: 0.1,
+    envMapIntensity: 1.6,
+  },
+};
 
 /** The statue the visitor finds: Thutmose III seated, a photogrammetry scan. */
 function Statue() {
-  return <Model url={MODELS.thutmose} height={3.2} position={[0, -1.62, 0]} paint={BLACK_GRANITE} castShadow={false} />;
+  return (
+    <Model
+      url={MODELS.thutmose}
+      height={3.2}
+      position={[0, -1.62, 0]}
+      paint={BLACK_GRANITE}
+      castShadow={false}
+    />
+  );
 }
 
 /** The badge: a struck gold seal with the obelisk mark. */
@@ -544,16 +696,39 @@ function Seal() {
     <group position={[0, 0.1, 0]}>
       <mesh rotation-x={Math.PI / 2}>
         <cylinderGeometry args={[1.45, 1.45, 0.2, 96]} />
-        <meshStandardMaterial color={GOLD} metalness={0.9} roughness={0.26} envMapIntensity={1.9} emissive="#6a4410" emissiveIntensity={0.35} />
+        <meshStandardMaterial
+          color={GOLD}
+          metalness={0.9}
+          roughness={0.26}
+          envMapIntensity={1.9}
+          emissive="#6a4410"
+          emissiveIntensity={0.35}
+        />
       </mesh>
       <mesh>
         <torusGeometry args={[1.45, 0.085, 20, 112]} />
-        <meshStandardMaterial color={GOLD} metalness={0.9} roughness={0.2} envMapIntensity={2} emissive="#6a4410" emissiveIntensity={0.35} />
+        <meshStandardMaterial
+          color={GOLD}
+          metalness={0.9}
+          roughness={0.2}
+          envMapIntensity={2}
+          emissive="#6a4410"
+          emissiveIntensity={0.35}
+        />
       </mesh>
       {[0.101, -0.101].map((z) => (
         <mesh key={z} position={[0, 0, z]} rotation-y={z < 0 ? Math.PI : 0}>
           <circleGeometry args={[1.42, 96]} />
-          <meshStandardMaterial map={face.map} bumpMap={face.bump} bumpScale={3} metalness={0.85} roughness={0.28} envMapIntensity={1.9} emissive="#6a4410" emissiveIntensity={0.3} />
+          <meshStandardMaterial
+            map={face.map}
+            bumpMap={face.bump}
+            bumpScale={3}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.9}
+            emissive="#6a4410"
+            emissiveIntensity={0.3}
+          />
         </mesh>
       ))}
     </group>
@@ -564,12 +739,46 @@ function Seal() {
 function Studio() {
   return (
     <Environment resolution={128} frames={1}>
-      <Lightformer form="rect" intensity={2.4} color="#fff1dc" position={[0, 5, -6]} scale={[12, 4, 1]} />
-      <Lightformer form="rect" intensity={1.8} color="#ffc98a" position={[-6, 2, 2]} rotation-y={Math.PI / 2.5} scale={[6, 4, 1]} />
-      <Lightformer form="rect" intensity={1.2} color="#fff6ea" position={[6, 3, 3]} rotation-y={-Math.PI / 2.5} scale={[6, 4, 1]} />
-      <Lightformer form="rect" intensity={0.5} color="#a07a52" position={[0, -4, 0]} rotation-x={Math.PI / 2} scale={[14, 14, 1]} />
+      <Lightformer
+        form="rect"
+        intensity={2.4}
+        color="#fff1dc"
+        position={[0, 5, -6]}
+        scale={[12, 4, 1]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={1.8}
+        color="#ffc98a"
+        position={[-6, 2, 2]}
+        rotation-y={Math.PI / 2.5}
+        scale={[6, 4, 1]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={1.2}
+        color="#fff6ea"
+        position={[6, 3, 3]}
+        rotation-y={-Math.PI / 2.5}
+        scale={[6, 4, 1]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={0.5}
+        color="#a07a52"
+        position={[0, -4, 0]}
+        rotation-x={Math.PI / 2}
+        scale={[14, 14, 1]}
+      />
       {/* a broad soft panel in front, so faces turned toward the viewer (the coin) catch light */}
-      <Lightformer form="rect" intensity={1.6} color="#fff0d8" position={[0, 1.5, 9]} rotation-y={Math.PI} scale={[12, 6, 1]} />
+      <Lightformer
+        form="rect"
+        intensity={1.6}
+        color="#fff0d8"
+        position={[0, 1.5, 9]}
+        rotation-y={Math.PI}
+        scale={[12, 6, 1]}
+      />
     </Environment>
   );
 }
@@ -577,22 +786,49 @@ function Studio() {
 /** Start fetching the scene's files early (called while the visitor is still on the hero). */
 export function preloadScene() {
   preloadModels();
-  useTexture.preload('/images/textures/granite-cartouches.jpg');
+  useTexture.preload("/images/textures/granite-cartouches.jpg");
 }
 
 /**
- * Builds every shader before the visitor reaches the section. It waits a few frames so the
- * reflections exist first (they change the shaders), then draws one real frame with every
- * hidden object shown, scissored to a single pixel of the canvas. It has to be the canvas:
- * an off-screen target skips tone mapping and so builds different shaders, and a plain
- * compile misses the papyrus's clipping planes. Without this the papyrus froze for about
- * half a second on arrival.
+ * Gets the scene fully onto the GPU before the visitor reaches it, without freezing the page.
+ * It waits until files have stopped loading (the statue arrives on its own time) and the
+ * reflections exist, since both change the shaders. Then:
+ *   1. compileAsync builds every shader in the background (the page keeps running);
+ *   2. the textures are uploaded one per frame instead of all at once;
+ *   3. one real draw of everything, scissored to a single pixel, catches anything left.
+ * Finally it tells the opening screen the scene is ready.
  */
 function Warmup({ onDone }: { onDone: () => void }) {
-  const frame = useRef(0);
+  const quiet = useRef(0);
+  const stage = useRef<'wait' | 'compiling' | 'textures' | 'draw' | 'done'>('wait');
+  const queue = useRef<THREE.Texture[]>([]);
+  const loading = useProgress((s) => s.active);
   useFrame(({ gl, scene, camera }) => {
-    frame.current++;
-    if (frame.current === 4) {
+    quiet.current = loading ? 0 : quiet.current + 1;
+    if (stage.current === 'wait' && quiet.current >= 6) {
+      stage.current = 'compiling';
+      gl.compileAsync(scene, camera)
+        .catch(() => undefined)
+        .then(() => {
+          const found = new Set<THREE.Texture>();
+          scene.traverse((o) => {
+            const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+            for (const mat of Array.isArray(m) ? m : m ? [m] : []) {
+              for (const v of Object.values(mat)) if (v instanceof THREE.Texture) found.add(v);
+            }
+          });
+          queue.current = [...found];
+          stage.current = 'textures';
+        });
+    }
+    if (stage.current === 'textures') {
+      const t = queue.current.shift();
+      if (t) gl.initTexture(t);
+      else stage.current = 'draw';
+      return;
+    }
+    if (stage.current === 'draw') {
+      stage.current = 'done';
       const hidden: THREE.Object3D[] = [];
       scene.traverse((o) => {
         if (!o.visible) {
@@ -605,35 +841,60 @@ function Warmup({ onDone }: { onDone: () => void }) {
       gl.render(scene, camera);
       gl.setScissorTest(false);
       for (const o of hidden) o.visible = false;
+      window.dispatchEvent(new Event(SCENE_READY));
+      onDone();
     }
-    if (frame.current === 40) onDone();
   });
   return null;
 }
 
-function TrailScene({ progress, active }: { progress: MotionValue<number>; active: boolean }) {
-  const story = useRef<Story>({ drop: 0, open: 0, line: 0, pops: Array(BEATS).fill(0) });
+function TrailScene({
+  progress,
+  active,
+}: {
+  progress: MotionValue<number>;
+  active: boolean;
+}) {
+  const story = useRef<Story>({
+    drop: 0,
+    open: 0,
+    line: 0,
+    pops: Array(BEATS).fill(0),
+  });
   const { curve, at } = useTrail();
   // render a handful of frames right after mounting (off screen, while the visitor reads the hero)
   const [warm, setWarm] = useState(true);
   return (
     <Canvas
       dpr={[1, 1.5]}
-      frameloop={active || warm ? 'always' : 'never'}
+      frameloop={active || warm ? "always" : "never"}
       camera={{ fov: 32, near: 0.1, far: 60, position: [0, 6, 9] }}
-      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1, localClippingEnabled: true }}
-      aria-hidden="true"
-      // nothing shows below the table top: objects rising out of the sheet come from "inside" it
-      onCreated={({ gl }) => {
-        gl.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.05)];
+      gl={{
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1,
+        localClippingEnabled: true,
       }}
+      aria-hidden="true"
     >
       <ambientLight intensity={0.6} color="#fff3e4" />
       <directionalLight position={[3, 7, 5]} intensity={2.1} color="#ffe2bd" />
-      <directionalLight position={[-5, 3, -4]} intensity={0.8} color="#cfe0ff" />
+      <directionalLight
+        position={[-5, 3, -4]}
+        intensity={0.8}
+        color="#cfe0ff"
+      />
       <Studio />
       {warm ? <Warmup onDone={() => setWarm(false)} /> : null}
       <Director progress={progress} story={story} at={at} />
+      {/* the table top: invisible, but it hides whatever is below it, so objects rising out of the
+          sheet come from "inside" it. (A clipping plane did the same but doubled every shader.) */}
+      <mesh rotation-x={-Math.PI / 2} position={[0, -0.03, 0]} renderOrder={-1}>
+        <planeGeometry args={[200, 200]} />
+        <meshBasicMaterial colorWrite={false} />
+      </mesh>
       <Rig story={story} curve={curve} />
       <group>
         <Papyrus story={story} curve={curve} at={at} />
@@ -647,19 +908,16 @@ function TrailScene({ progress, active }: { progress: MotionValue<number>; activ
           <Pop index={2} story={story} height={3.46} lift={1.62} turn={0.35}>
             <HangingObelisk />
           </Pop>
-          <Preload all />
         </Suspense>
         <Suspense fallback={null}>
           <Pop index={3} story={story} height={3.2} lift={1.62} turn={0.3}>
             <Statue />
           </Pop>
-          <Preload all />
         </Suspense>
         <Pop index={4} story={story} height={3.1} lift={1.44} turn={0.55}>
           <Seal />
         </Pop>
       </group>
-      <Preload all />
     </Canvas>
   );
 }

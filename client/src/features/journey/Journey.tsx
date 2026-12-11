@@ -138,22 +138,16 @@ export function Journey() {
     setScene(next);
   });
 
-  // While the visitor reads the hero, fetch three.js and the scene's files in the background.
+  // Build the 3D scene straight away, behind the opening screen: its code, models and shaders
+  // are all ready before the visitor can scroll to it (the opening screen waits for that).
   useEffect(() => {
     if (reduce || !webgl) return;
-    // create the canvas now too: compiling the scene's shaders mid-scroll is what caused the freeze
-    const start = () =>
-      import('./TrailScene')
-        .then((m) => {
-          m.preloadScene();
-          setMounted(true);
-        })
-        .catch(() => undefined); // offline or a stale deploy: the cards still work without the 3D objects
-    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
-    const id = w.requestIdleCallback ? w.requestIdleCallback(start) : window.setTimeout(start, 1500);
-    return () => {
-      if (!w.requestIdleCallback) window.clearTimeout(id);
-    };
+    import('./TrailScene')
+      .then((m) => {
+        m.preloadScene();
+        setMounted(true);
+      })
+      .catch(() => undefined); // offline or a stale deploy: the cards still work without the 3D objects
   }, [reduce, webgl]);
 
   // Render the WebGL scene only while the section is on screen.
