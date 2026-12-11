@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from 'framer-motion';
 import { ArrowDown, Check } from 'lucide-react';
 import { BEAT_SCENE, storyAt } from './story';
+import { Backdrop } from './Backdrop';
 
 const TrailScene = lazy(() => import('./TrailScene'));
 
@@ -185,6 +186,7 @@ export function Journey() {
         </div>
       ) : (
         <div className="journey__stage">
+          <Backdrop progress={scrollYProgress} paused={!active} />
           <div className="journey__glow" aria-hidden="true">
             {SCENES.map((_, i) => (
               <span key={i} className={`journey__glow-${i}`} style={{ opacity: i === scene ? 1 : 0 }} />
