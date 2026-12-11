@@ -271,8 +271,9 @@
 /* ---------- journey (3D) ---------- */
 .journey {
   position: relative;
-  height: 380vh;
-  /* a plain sand ground lit from the right, where the object turns */
+  /* the papyrus unrolls, then five stops: about one screen of scrolling each */
+  height: 560vh;
+  /* a plain sand ground lit from the right, where the papyrus lies */
   background: radial-gradient(ellipse 60% 70% at 68% 52%, #fdf7ef 0%, #f6e9d8 45%, #ecd9c1 100%);
 }
 .journey--still {

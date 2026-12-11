@@ -229,7 +229,7 @@
     </ul>
     Automated axe checks pass on the public, visitor and curator pages at 1440, 768 and 375 px, with no sideways scrolling and no console errors.</li>
   <li><b>Loading and errors:</b> every page has loading skeletons, empty states, and error states with a retry button. When the free API instance is waking up, the client shows a "waking up the server" notice and retries.</li>
-  <li><b>The 3D intro:</b> the "How a visit works" section is a small three.js scene with one object per step. It only renders while the section is on screen, runs at about 60 fps on the production build, and falls back to a still version when the visitor prefers reduced motion or the browser has no WebGL.</li>
+  <li><b>The 3D intro:</b> the "How a visit works" section is a small three.js scene: a papyrus unrolls, an ink line walks the trail with the scroll, and at each stop an object folds up off the sheet like a pop-up book. It only renders while the section is on screen, runs at about 60 fps on the production build, and falls back to a still version when the visitor prefers reduced motion or the browser has no WebGL.</li>
 </ul>
 
 <h2>8. Testing</h2>
