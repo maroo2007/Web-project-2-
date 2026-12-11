@@ -637,7 +637,7 @@ function TrailScene({ progress, active }: { progress: MotionValue<number>; activ
       <Rig story={story} curve={curve} />
       <group>
         <Papyrus story={story} curve={curve} at={at} />
-        <Pop index={0} story={story} height={2.4} lift={1.62}>
+        <Pop index={0} story={story} height={3.1} lift={1.62}>
           <MuseumMap />
         </Pop>
         <Pop index={1} story={story} height={2.2}>
