@@ -15,7 +15,9 @@ import './styles/staff.css';
 import App from './App';
 import { queryClient } from './app/queryClient';
 import { bootSession } from './app/session';
+import { runIntro } from './lib/intro';
 
+void runIntro();
 void bootSession();
 
 createRoot(document.getElementById('root')!).render(

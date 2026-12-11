@@ -271,8 +271,9 @@
 /* ---------- journey (3D) ---------- */
 .journey {
   position: relative;
-  height: 380vh;
-  /* a plain sand ground lit from the right, where the object turns */
+  /* the papyrus unrolls, then five stops: about one screen of scrolling each */
+  height: 560vh;
+  /* a plain sand ground lit from the right, where the papyrus lies */
   background: radial-gradient(ellipse 60% 70% at 68% 52%, #fdf7ef 0%, #f6e9d8 45%, #ecd9c1 100%);
 }
 .journey--still {
@@ -987,5 +988,207 @@
   }
   .journey__glow-3 {
     background: radial-gradient(circle at 50% 33%, rgba(246, 190, 84, 0.42), rgba(246, 190, 84, 0) 45%);
+  }
+}
+
+/* ---- the scenery behind the papyrus (features/journey/Backdrop.tsx) ---- */
+.jx-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.jx-bg.is-paused *,
+.jx-bg.is-paused {
+  animation-play-state: paused !important;
+}
+.jx-bg__sun {
+  position: absolute;
+  top: 6%;
+  right: 14%;
+  width: min(56vmin, 520px);
+  aspect-ratio: 1;
+  will-change: transform;
+}
+.jx-bg__rays {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: rgba(234, 160, 72, 0.13);
+  animation: jx-spin 160s linear infinite;
+  will-change: transform;
+}
+.jx-bg__disc {
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff7e6 0%, #ffe1b0 48%, rgba(255, 205, 140, 0.55) 62%, rgba(255, 205, 140, 0) 72%);
+}
+.jx-bg__frieze {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 46px;
+  overflow: hidden;
+  border-bottom: 2px solid rgba(150, 110, 70, 0.16);
+  box-shadow: 0 6px 0 -4px rgba(150, 110, 70, 0.1);
+}
+.jx-bg__frieze-track {
+  display: flex;
+  width: max-content;
+  padding-top: 3px;
+  animation: jx-frieze 90s linear infinite;
+  will-change: transform;
+}
+.jx-bg__frieze path {
+  fill: none;
+  stroke: rgba(140, 98, 58, 0.26);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.jx-bg__bird {
+  position: absolute;
+  left: 0;
+  animation: jx-fly 30s linear infinite;
+  will-change: transform;
+}
+.jx-bg__wing {
+  display: block;
+  animation: jx-flap 0.8s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.jx-bg__wing path {
+  fill: none;
+  stroke: rgba(105, 76, 48, 0.45);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+.jx-bg__palm {
+  position: absolute;
+  left: 6%;
+  bottom: 8%;
+  will-change: transform;
+}
+.jx-bg__palm svg {
+  display: block;
+  transform-origin: 50% 100%;
+  animation: jx-sway 6s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.jx-bg__far,
+.jx-bg__near {
+  position: absolute;
+  left: -6%;
+  width: 112%;
+  bottom: 0;
+  will-change: transform;
+}
+.jx-bg__far {
+  height: 36%;
+}
+.jx-bg__near {
+  height: 20%;
+}
+.jx-bg__dune-far {
+  fill: #edd9ba;
+}
+.jx-bg__pyr {
+  fill: #e6cba2;
+}
+.jx-bg__pyr-shade {
+  fill: #dbbd90;
+}
+.jx-bg__dune {
+  fill: #e7cea8;
+}
+.jx-bg__trunk,
+.jx-bg__fronds path {
+  fill: none;
+  stroke: #cfae80;
+  stroke-linecap: round;
+}
+.jx-bg__trunk {
+  stroke-width: 6;
+}
+.jx-bg__fronds path {
+  stroke-width: 4;
+}
+
+.jx-bg__dust i {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(205, 158, 96, 0.5);
+  opacity: 0;
+  animation-name: jx-dust;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes jx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes jx-frieze {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes jx-fly {
+  0% {
+    transform: translate3d(-10vw, 0, 0);
+  }
+  50% {
+    transform: translate3d(50vw, -26px, 0);
+  }
+  100% {
+    transform: translate3d(112vw, 8px, 0);
+  }
+}
+@keyframes jx-flap {
+  to {
+    transform: scaleY(0.35);
+  }
+}
+@keyframes jx-sway {
+  from {
+    transform: rotate(-2.5deg);
+  }
+  to {
+    transform: rotate(2.5deg);
+  }
+}
+@keyframes jx-dust {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.9;
+  }
+  85% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate3d(46px, -140px, 0);
+    opacity: 0;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  .jx-bg__sun {
+    top: 8%;
+    right: auto;
+    left: 50%;
+    margin-left: min(-28vmin, -260px);
+    width: min(56vmin, 520px);
+  }
+  .jx-bg__far {
+    height: 26%;
+  }
+  .jx-bg__near {
+    height: 14%;
   }
 }

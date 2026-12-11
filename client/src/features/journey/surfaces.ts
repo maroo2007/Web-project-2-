@@ -277,3 +277,172 @@ export function cairoMap() {
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   return map;
 }
+
+/** Where the trail's stops sit on the papyrus, as fractions of its width (u) and depth (v, 0 = far edge). */
+export const TRAIL_STOPS: { u: number; v: number; label: string; small?: boolean }[] = [
+  { u: 0.1, v: 0.55, label: 'Choose a museum' },
+  { u: 0.3, v: 0.36, label: 'Read the riddle' },
+  { u: 0.5, v: 0.6, label: 'The hanging obelisk', small: true },
+  { u: 0.7, v: 0.36, label: 'Find the statue' },
+  { u: 0.9, v: 0.55, label: 'Collect the badge' },
+];
+
+const INK = '#3b2414';
+
+/** A few hieroglyph-like signs for the papyrus border, drawn as simple strokes. */
+function glyph(g: CanvasRenderingContext2D, kind: number, x: number, y: number, s: number) {
+  g.beginPath();
+  switch (kind % 6) {
+    case 0: // ankh
+      g.ellipse(x, y - s * 0.55, s * 0.22, s * 0.3, 0, 0, Math.PI * 2);
+      g.moveTo(x, y - s * 0.25);
+      g.lineTo(x, y + s * 0.6);
+      g.moveTo(x - s * 0.35, y - s * 0.12);
+      g.lineTo(x + s * 0.35, y - s * 0.12);
+      break;
+    case 1: // sun disc
+      g.arc(x, y, s * 0.36, 0, Math.PI * 2);
+      g.moveTo(x + s * 0.06, y);
+      g.arc(x, y, s * 0.06, 0, Math.PI * 2);
+      break;
+    case 2: // water ripple
+      g.moveTo(x - s * 0.5, y);
+      for (let i = 0; i <= 6; i++) g.lineTo(x - s * 0.5 + (i * s) / 6, y + (i % 2 ? -s * 0.16 : s * 0.16));
+      break;
+    case 3: // reed
+      g.moveTo(x, y + s * 0.6);
+      g.lineTo(x, y - s * 0.4);
+      g.moveTo(x, y - s * 0.4);
+      g.quadraticCurveTo(x + s * 0.35, y - s * 0.6, x + s * 0.12, y - s * 0.1);
+      break;
+    case 4: // eye
+      g.moveTo(x - s * 0.5, y);
+      g.quadraticCurveTo(x, y - s * 0.38, x + s * 0.5, y);
+      g.quadraticCurveTo(x, y + s * 0.3, x - s * 0.5, y);
+      g.moveTo(x + s * 0.1, y);
+      g.arc(x, y, s * 0.1, 0, Math.PI * 2);
+      g.moveTo(x - s * 0.1, y + s * 0.15);
+      g.lineTo(x - s * 0.25, y + s * 0.55);
+      break;
+    default: // seated figure, very loosely
+      g.arc(x, y - s * 0.45, s * 0.14, 0, Math.PI * 2);
+      g.moveTo(x, y - s * 0.3);
+      g.lineTo(x, y + s * 0.15);
+      g.lineTo(x + s * 0.35, y + s * 0.15);
+      g.lineTo(x + s * 0.35, y + s * 0.6);
+      break;
+  }
+  g.stroke();
+}
+
+/**
+ * The papyrus sheet for "How a visit works": cross-laid reed fibres, darker worn edges,
+ * a border of signs top and bottom, and the trail's stops written in ink.
+ */
+export function papyrusSheet() {
+  const W = 2048;
+  const H = 968;
+  const [c, g] = canvas(W, H);
+  let seed = 11;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+  g.fillStyle = '#dcc393';
+  g.fillRect(0, 0, W, H);
+  // the two layers of reed strips: horizontal on top, vertical underneath
+  for (let y = 0; y < H; y += 5 + rnd() * 6) {
+    g.fillStyle = `rgba(${rnd() < 0.5 ? '120,88,44' : '250,236,200'},${0.05 + rnd() * 0.08})`;
+    g.fillRect(0, y, W, 2 + rnd() * 4);
+  }
+  for (let x = 0; x < W; x += 6 + rnd() * 8) {
+    g.fillStyle = `rgba(120,88,44,${0.025 + rnd() * 0.04})`;
+    g.fillRect(x, 0, 2 + rnd() * 3, H);
+  }
+  for (let i = 0; i < 1400; i++) {
+    g.fillStyle = `rgba(90,60,30,${0.05 + rnd() * 0.12})`;
+    g.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 3, 1 + rnd() * 2);
+  }
+  // worn, darker edges
+  const edge = g.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, W * 0.62);
+  edge.addColorStop(0, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(110,72,30,0.38)');
+  g.fillStyle = edge;
+  g.fillRect(0, 0, W, H);
+
+  // border bands of signs
+  g.strokeStyle = 'rgba(59,36,20,0.55)';
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const y of [52, H - 52]) {
+    g.lineWidth = 3;
+    for (const dy of [-34, 34]) {
+      g.beginPath();
+      g.moveTo(40, y + dy);
+      g.lineTo(W - 40, y + dy);
+      g.stroke();
+    }
+    g.lineWidth = 3.5;
+    for (let x = 90, k = 0; x < W - 60; x += 74, k++) glyph(g, k + (y > H / 2 ? 3 : 0), x, y, 40);
+  }
+
+  // the stops: a cartouche with the step number and the name under it
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let n = 0;
+  for (const s of TRAIL_STOPS) {
+    const x = s.u * W;
+    const y = s.v * H + 112;
+    g.fillStyle = INK;
+    if (s.small) {
+      g.font = `italic 600 38px "Bricolage Grotesque Variable", sans-serif`;
+      g.globalAlpha = 0.75;
+      g.fillText(s.label, x, y - 20);
+      g.globalAlpha = 1;
+      continue;
+    }
+    n++;
+    g.strokeStyle = INK;
+    g.lineWidth = 4;
+    g.beginPath();
+    g.ellipse(x, y - 52, 30, 22, 0, 0, Math.PI * 2);
+    g.stroke();
+    g.font = `700 32px "Bricolage Grotesque Variable", sans-serif`;
+    g.fillText(String(n), x, y - 50);
+    g.font = `700 46px "Bricolage Grotesque Variable", sans-serif`;
+    g.fillText(s.label, x, y + 6);
+  }
+
+  const map = tex(c, true);
+  map.anisotropy = 8;
+  return map;
+}
+
+/** A small sheet with the first riddle written on it, for the "read the riddle" stop. */
+export function riddleSheet() {
+  const W = 1024;
+  const H = 640;
+  const [c, g] = canvas(W, H);
+  g.fillStyle = '#e4cfa2';
+  g.fillRect(0, 0, W, H);
+  let seed = 5;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let y = 0; y < H; y += 4 + rnd() * 5) {
+    g.fillStyle = `rgba(120,88,44,${0.04 + rnd() * 0.07})`;
+    g.fillRect(0, y, W, 2 + rnd() * 3);
+  }
+  const edge = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.6);
+  edge.addColorStop(0, 'rgba(0,0,0,0)');
+  edge.addColorStop(1, 'rgba(110,72,30,0.35)');
+  g.fillStyle = edge;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = INK;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = `italic 600 50px "Bricolage Grotesque Variable", sans-serif`;
+  ['“Most of my kind stand', 'on the ground. I float above it', 'on four columns, and you can', 'walk right underneath me.”'].forEach((line, i) =>
+    g.fillText(line, W / 2, 150 + i * 92),
+  );
+  g.font = `700 34px "Bricolage Grotesque Variable", sans-serif`;
+  g.fillStyle = '#8a2d14';
+  g.fillText('TRAIL 1 · STEP 1 · ENTRANCE PLAZA', W / 2, H - 70);
+  return tex(c, true);
+}

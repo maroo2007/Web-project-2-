@@ -7,8 +7,272 @@
     <meta name="description" content="MuseQuest turns a museum visit into a trail of riddles. Read the riddle, find the statue, type its name, unlock the next one." />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>MuseQuest</title>
+    <!--
+      The opening screen lives here, not in React, so it is on screen with the very first paint.
+      A gold cartouche draws itself and the name is written inside it while the 3D scene loads
+      behind; then the screen parts down the middle like two temple doors. src/lib/intro.ts
+      reports the loading progress and closes it.
+    -->
+    <style>
+      html.mq-intro-lock,
+      html.mq-intro-lock body {
+        overflow: hidden;
+      }
+      #mq-intro {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        display: grid;
+        place-items: center;
+        color: #d9a748;
+        font-family: 'Bricolage Grotesque Variable', 'Segoe UI', system-ui, sans-serif;
+      }
+      .mqi-door {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 50.5%;
+        background: radial-gradient(ellipse 90% 70% at 100% 50%, #241b14 0%, #14110f 60%);
+        transition: transform 0.95s cubic-bezier(0.77, 0, 0.18, 1) 0.32s;
+        will-change: transform;
+      }
+      .mqi-door--l {
+        left: 0;
+      }
+      .mqi-door--r {
+        right: 0;
+        background: radial-gradient(ellipse 90% 70% at 0% 50%, #241b14 0%, #14110f 60%);
+      }
+      /* the line of light where the doors meet, bright for a moment as they part */
+      .mqi-seam {
+        position: absolute;
+        left: 50%;
+        top: 0;
+        bottom: 0;
+        width: 2px;
+        margin-left: -1px;
+        background: linear-gradient(transparent, #ffd58a 30%, #fff2d6 50%, #ffd58a 70%, transparent);
+        box-shadow: 0 0 18px 4px rgba(255, 190, 90, 0.55);
+        transform: scaleY(0);
+        opacity: 0;
+        transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s, opacity 0.3s ease 0.1s;
+      }
+      .mqi-stage {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        gap: 18px;
+        transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.4, 0, 1, 1);
+      }
+      .mqi-sun {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 360px;
+        height: 360px;
+        margin: -230px 0 0 -180px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 190, 100, 0.32) 0%, rgba(234, 114, 0, 0.12) 38%, rgba(234, 114, 0, 0) 68%);
+        animation: mqi-rise 2.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+      }
+      .mqi-cartouche {
+        position: relative;
+        width: clamp(250px, 34vw, 470px);
+        height: auto;
+        overflow: visible;
+      }
+      .mqi-cartouche path {
+        fill: none;
+        stroke: #d9a748;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .mqi-ring {
+        stroke-width: 2.6;
+        stroke-dasharray: 760;
+        stroke-dashoffset: 760;
+        animation: mqi-draw 1.15s cubic-bezier(0.6, 0, 0.3, 1) 0.15s forwards;
+      }
+      .mqi-tie {
+        stroke-width: 3.4;
+        stroke-dasharray: 90;
+        stroke-dashoffset: 90;
+        animation: mqi-draw 0.35s ease-out 1.15s forwards;
+      }
+      /* the signs inside, written one after another */
+      .mqi-sign {
+        stroke-width: 3;
+        stroke-dasharray: 160;
+        stroke-dashoffset: 160;
+        animation: mqi-draw 0.5s ease-out forwards;
+      }
+      .mqi-sign:nth-of-type(3) {
+        animation-delay: 0.75s;
+      }
+      .mqi-sign:nth-of-type(4) {
+        animation-delay: 0.95s;
+      }
+      .mqi-sign:nth-of-type(5) {
+        animation-delay: 1.15s;
+      }
+      .mqi-sign:nth-of-type(6) {
+        animation-delay: 1.35s;
+      }
+      .mqi-word {
+        margin: 0;
+        display: flex;
+        font-size: clamp(14px, 1.35vw, 19px);
+        font-weight: 700;
+        letter-spacing: 0.42em;
+        padding-left: 0.42em;
+        color: #e9d2a6;
+      }
+      .mqi-word span {
+        display: inline-block;
+        opacity: 0;
+        transform: translateY(10px);
+        animation: mqi-letter 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+      }
+      .mqi-bar {
+        width: 132px;
+        height: 2px;
+        background: rgba(217, 167, 72, 0.18);
+        overflow: hidden;
+      }
+      .mqi-bar i {
+        display: block;
+        height: 100%;
+        background: #d9a748;
+        transform: scaleX(0.04);
+        transform-origin: 0 50%;
+        transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      #mq-intro.is-leaving .mqi-stage {
+        opacity: 0;
+        transform: scale(0.94);
+      }
+      #mq-intro.is-leaving .mqi-seam {
+        transform: scaleY(1);
+        opacity: 1;
+        transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease;
+      }
+      /* gone as soon as the doors start to part, so it never lies across the page */
+      #mq-intro.is-leaving.is-open .mqi-seam {
+        opacity: 0;
+        transition: opacity 0.18s ease;
+      }
+      #mq-intro.is-leaving .mqi-door--l {
+        transform: translateX(-101%);
+      }
+      #mq-intro.is-leaving .mqi-door--r {
+        transform: translateX(101%);
+      }
+      @keyframes mqi-draw {
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      @keyframes mqi-letter {
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes mqi-rise {
+        from {
+          opacity: 0;
+          transform: translateY(70px) scale(0.85);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .mqi-sun,
+        .mqi-ring,
+        .mqi-tie,
+        .mqi-sign,
+        .mqi-word span {
+          animation: none;
+          stroke-dashoffset: 0;
+          opacity: 1;
+          transform: none;
+        }
+        .mqi-door,
+        .mqi-seam {
+          transition: none;
+        }
+        #mq-intro {
+          transition: opacity 0.3s ease;
+        }
+        #mq-intro.is-leaving {
+          opacity: 0;
+        }
+        #mq-intro.is-leaving .mqi-door--l,
+        #mq-intro.is-leaving .mqi-door--r {
+          transform: none;
+        }
+      }
+    </style>
+    <noscript><style>#mq-intro { display: none; }</style></noscript>
   </head>
   <body>
+    <div id="mq-intro" role="status" aria-label="Loading MuseQuest">
+      <div class="mqi-door mqi-door--l"></div>
+      <div class="mqi-door mqi-door--r"></div>
+      <div class="mqi-seam"></div>
+      <div class="mqi-stage" aria-hidden="true">
+        <div class="mqi-sun"></div>
+        <svg class="mqi-cartouche" viewBox="0 0 340 130">
+          <!-- a cartouche: the oval rope with its tie bar, and four signs written inside -->
+          <path class="mqi-ring" d="M72 14 H252 A51 51 0 0 1 252 116 H72 A51 51 0 0 1 72 14 Z" />
+          <path class="mqi-tie" d="M318 24 V106" />
+          <path class="mqi-sign" d="M84 42 a10 13 0 1 1 0.01 0 M84 55 V92 M70 62 H98" />
+          <path class="mqi-sign" d="M136 92 V50 L143 38 L150 50 V92 M128 92 H158" />
+          <path class="mqi-sign" d="M178 64 q22 -18 44 0 q-22 15 -44 0 M200 64 m-5 0 a5 5 0 1 0 10 0 a5 5 0 1 0 -10 0 M194 72 l-6 18" />
+          <path class="mqi-sign" d="M240 74 l7 -9 7 9 7 -9 7 9 7 -9 7 9" />
+        </svg>
+        <p class="mqi-word">
+          <span style="animation-delay: 1.3s">M</span><span style="animation-delay: 1.36s">U</span><span style="animation-delay: 1.42s">S</span><span style="animation-delay: 1.48s">E</span><span style="animation-delay: 1.54s">Q</span><span style="animation-delay: 1.6s">U</span><span style="animation-delay: 1.66s">E</span><span style="animation-delay: 1.72s">S</span><span style="animation-delay: 1.78s">T</span>
+        </p>
+        <div class="mqi-bar"><i id="mqi-fill"></i></div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('mq-intro');
+        var root = document.documentElement;
+        var t0 = performance.now();
+        var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var MIN = reduce ? 300 : 2000; // long enough for the cartouche and the name to be written
+        var closed = false;
+        root.classList.add('mq-intro-lock');
+        function close() {
+          if (closed || !el) return;
+          closed = true;
+          setTimeout(function () {
+            el.classList.add('is-leaving');
+            root.classList.remove('mq-intro-lock');
+            setTimeout(function () {
+              el.classList.add('is-open');
+            }, 380);
+            setTimeout(function () {
+              el.parentNode && el.parentNode.removeChild(el);
+            }, reduce ? 350 : 1400);
+          }, Math.max(0, MIN - (performance.now() - t0)));
+        }
+        window.__mqIntro = {
+          progress: function (p) {
+            var f = document.getElementById('mqi-fill');
+            if (f) f.style.transform = 'scaleX(' + Math.max(0.04, Math.min(1, p)) + ')';
+          },
+          done: close,
+        };
+        // never hold the page back for long, whatever happens to the loading
+        setTimeout(close, 9000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

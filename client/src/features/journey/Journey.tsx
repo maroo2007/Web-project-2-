@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll } from 'framer-motion';
 import { ArrowDown, Check } from 'lucide-react';
+import { BEAT_SCENE, storyAt } from './story';
+import { Backdrop } from './Backdrop';
 
 const TrailScene = lazy(() => import('./TrailScene'));
 
@@ -80,8 +82,8 @@ function Extra({ kind }: { kind: Scene['extra'] }) {
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 const CARD = {
   enter: (dir: number) => ({ opacity: 0, y: dir * 44, scale: 0.97 }),
-  // arrives with the impact in the scene (the hit lands about 0.4 s after the scene changes)
-  center: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.7, delay: 0.38, ease: EASE_OUT } },
+  // arrives just after the old card has started to leave, while the ink reaches the stop
+  center: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.7, delay: 0.15, ease: EASE_OUT } },
   exit: (dir: number) => ({ opacity: 0, y: dir * -36, scale: 0.97, transition: { duration: 0.4, ease: [0.4, 0, 1, 1] } }),
 };
 
@@ -129,29 +131,23 @@ export function Journey() {
   const [dir, setDir] = useState(1);
   const sceneRef = useRef(0);
   useMotionValueEvent(scrollYProgress, 'change', (p) => {
-    const next = Math.min(SCENES.length - 1, Math.max(0, Math.round(p * (SCENES.length - 1))));
+    const next = BEAT_SCENE[storyAt(Math.min(1, Math.max(0, p))).beat];
     if (next === sceneRef.current) return;
     setDir(next > sceneRef.current ? 1 : -1);
     sceneRef.current = next;
     setScene(next);
   });
 
-  // While the visitor reads the hero, fetch three.js and the scene's files in the background.
+  // Build the 3D scene straight away, behind the opening screen: its code, models and shaders
+  // are all ready before the visitor can scroll to it (the opening screen waits for that).
   useEffect(() => {
     if (reduce || !webgl) return;
-    // create the canvas now too: compiling the scene's shaders mid-scroll is what caused the freeze
-    const start = () =>
-      import('./TrailScene')
-        .then((m) => {
-          m.preloadScene();
-          setMounted(true);
-        })
-        .catch(() => undefined); // offline or a stale deploy: the cards still work without the 3D objects
-    const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
-    const id = w.requestIdleCallback ? w.requestIdleCallback(start) : window.setTimeout(start, 1500);
-    return () => {
-      if (!w.requestIdleCallback) window.clearTimeout(id);
-    };
+    import('./TrailScene')
+      .then((m) => {
+        m.preloadScene();
+        setMounted(true);
+      })
+      .catch(() => undefined); // offline or a stale deploy: the cards still work without the 3D objects
   }, [reduce, webgl]);
 
   // Render the WebGL scene only while the section is on screen.
@@ -184,6 +180,7 @@ export function Journey() {
         </div>
       ) : (
         <div className="journey__stage">
+          <Backdrop progress={scrollYProgress} paused={!active} />
           <div className="journey__glow" aria-hidden="true">
             {SCENES.map((_, i) => (
               <span key={i} className={`journey__glow-${i}`} style={{ opacity: i === scene ? 1 : 0 }} />

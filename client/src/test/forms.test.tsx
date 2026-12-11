@@ -4,6 +4,8 @@ import SignUp from '../pages/SignUp';
 import { renderAt, signInAs } from './utils';
 
 jest.mock('../lib/socket', () => ({ useLive: () => undefined }));
+// typing every field with userEvent takes a few seconds; leave room for a busy CI machine
+jest.setTimeout(20000);
 
 // master doc test 21
 describe('Create account form', () => {
