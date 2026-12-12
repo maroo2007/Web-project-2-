@@ -18,8 +18,8 @@ const fill = {
   ERD: escape(mermaidBlock(read('docs/ERD.md')).replace(/ *\{\n[\s\S]*?\n\s*\}/g, '')),
   TEAM: process.env.REPORT_TEAM ?? 'Marwan, Sherif, Haneen, Salma',
   REPO: process.env.REPORT_REPO ?? 'https://github.com/maroo2007/Web-project-2-',
-  SITE: process.env.REPORT_SITE ?? 'to be added after the first deploy',
-  API: process.env.REPORT_API ?? 'to be added after the first deploy',
+  SITE: process.env.REPORT_SITE ?? 'https://musequest-app.vercel.app',
+  API: process.env.REPORT_API ?? 'https://musequest-api.onrender.com (health: /api/health, docs: /api/docs)',
   DATE: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
 };
 const html = read('docs/report/report.html').replace(/\{\{(\w+)\}\}/g, (_, k) => fill[k] ?? '');

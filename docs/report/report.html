@@ -228,6 +228,7 @@
       <li>text contrast of at least 4.5:1, and at least 3:1 for field borders.</li>
     </ul>
     Automated axe checks pass on the public, visitor and curator pages at 1440, 768 and 375 px, with no sideways scrolling and no console errors.</li>
+  <li><b>Opening screen:</b> drawn in the page's HTML so it appears with the first paint: an obelisk whose shadow sweeps the ground like a sundial while the 3D scene loads and its shaders compile in the background. Scrolling into the scene therefore never waits.</li>
   <li><b>Loading and errors:</b> every page has loading skeletons, empty states, and error states with a retry button. When the free API instance is waking up, the client shows a "waking up the server" notice and retries.</li>
   <li><b>The 3D intro:</b> the "How a visit works" section is a small three.js scene: a papyrus unrolls, an ink line walks the trail with the scroll, and at each stop an object folds up off the sheet like a pop-up book. It only renders while the section is on screen, runs at about 60 fps on the production build, and falls back to a still version when the visitor prefers reduced motion or the browser has no WebGL.</li>
 </ul>
@@ -263,7 +264,7 @@
 <ul>
   <li><b>Hosting:</b> frontend on Vercel, API on Render (behind a Vercel rewrite for <code>/api</code>), PostgreSQL on Supabase and images on Cloudinary. All of them are served over HTTPS with managed TLS certificates.</li>
   <li><b>CI (<code>ci.yml</code>):</b> runs on every pull request and every push to <code>main</code>. It installs from the lockfile, applies migrations, typechecks, runs both test suites, builds, audits dependencies, and scans the whole history for secrets with gitleaks.</li>
-  <li><b>CD (<code>deploy.yml</code>):</b> after CI passes on <code>main</code>, it calls Render's deploy hook and waits until <code>/api/health</code> answers 200. Vercel deploys <code>main</code> through its Git integration.</li>
+  <li><b>CD (<code>deploy.yml</code>):</b> Vercel deploys <code>main</code> through its Git integration and Render redeploys the API from <code>main</code>; after CI passes, <code>deploy.yml</code> waits until <code>/api/health</code> answers 200. An external uptime monitor (UptimeRobot) also checks the health endpoint every 5 minutes.</li>
   <li><b>Health:</b> <code>/api/health</code> checks the database and the job worker, and reports version and uptime. Render uses it as its health check.</li>
   <li><b>Cold starts:</b> <code>keep-warm.yml</code> pings the health check every 10 minutes so the free instance doesn't sleep. The client retries with backoff while the server wakes up.</li>
   <li><b>Git:</b> work happened on feature branches (<code>feature/backend-api</code>, <code>feature/frontend</code>, <code>feature/devops</code>, <code>feature/rebuild</code>), each merged into <code>main</code> through a pull request.</li>
